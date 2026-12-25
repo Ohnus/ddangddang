@@ -185,7 +185,7 @@ class MemberAuthIntegrationTest {
         }
     }
 
-    // 경매 API가 아직 없으므로 인가를 통과한 요청은 404가 된다. 경매를 구현하면 그쪽 테스트로 옮긴다.
+    // 입찰과 강제 중단 API가 아직 없으므로 인가를 통과한 요청은 404가 된다. 구현하면 그쪽 테스트로 옮긴다.
     @Nested
     @DisplayName("인가 규칙은")
     class Authorization {
@@ -199,23 +199,15 @@ class MemberAuthIntegrationTest {
         }
 
         @Test
-        @DisplayName("경매 등록은 판매자, 입찰은 구매자만 통과시키고 강제 중단은 둘 다 막는다.")
+        @DisplayName("입찰은 구매자만 통과시키고 강제 중단은 둘 다 막는다.")
         void separatesRoles() throws Exception {
             String seller = bearer(loginAsNewMember("SELLER"));
             String buyer = bearer(loginAsNewMember("BUYER"));
 
-            assertThat(postStatus("/api/v1/auctions", seller)).isEqualTo(404);
-            assertThat(postStatus("/api/v1/auctions", buyer)).isEqualTo(403);
             assertThat(postStatus("/api/v1/auctions/1/bids", buyer)).isEqualTo(404);
             assertThat(postStatus("/api/v1/auctions/1/bids", seller)).isEqualTo(403);
             assertThat(postStatus("/api/v1/auctions/1/cancel", seller)).isEqualTo(403);
             assertThat(postStatus("/api/v1/auctions/1/cancel", buyer)).isEqualTo(403);
-        }
-
-        @Test
-        @DisplayName("경매 조회는 로그인 없이 통과시킨다.")
-        void allowsPublicAuctionRead() throws Exception {
-            mockMvc.perform(get("/api/v1/auctions/1")).andExpect(status().isNotFound());
         }
     }
 

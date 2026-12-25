@@ -6,5 +6,7 @@ spring:
     password: test
 
 app:
+  image:
+    directory: build/test-uploads
   jwt:
     secret-key: test-secret-key-only-used-in-unit-and-integration-tests-1234567890

@@ -94,6 +94,7 @@ class AuctionSchemaIntegrationTest {
                 .minBidUnit(1_000)
                 .startAt(START_AT)
                 .endAt(endAt)
+                .now(START_AT.minusDays(1))
                 .build());
     }
 

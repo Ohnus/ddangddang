@@ -3,11 +3,14 @@ package com.ddangddang.global.exception;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
@@ -35,17 +38,20 @@ public class GlobalExceptionHandler {
                 .body(response);
     }
 
-    // 검증 예외(@RequestBody + @Valid + @NotBlank)
+    // 검증 예외(@RequestBody, @ModelAttribute + @Valid)
     @ExceptionHandler(MethodArgumentNotValidException.class)
     protected ResponseEntity<ErrorResponse> handleValidationException(MethodArgumentNotValidException e) {
 
-        log.warn("Validation Exception: {}", e.getMessage());
-
+        // 숫자 자리에 글자가 온 경우처럼 변환에 실패하면 기본 메시지가 내부 정보를 담고 있어 바꿔서 응답한다.
         List<ErrorResponse.FieldError> errors = e.getBindingResult().getFieldErrors().stream().map(
                 error -> ErrorResponse.FieldError.of(
-                        error.getField(), error.getRejectedValue(), error.getDefaultMessage()
+                        error.getField(), error.getRejectedValue(),
+                        error.isBindingFailure() ? ErrorCode.INVALID_TYPE_VALUE.getMessage() : error.getDefaultMessage()
                 )
         ).toList();
+
+        // 입력값에 비밀번호가 있을 수 있으므로 값은 남기지 않고 필드 이름만 남긴다.
+        log.warn("Validation Exception: {}", errors.stream().map(ErrorResponse.FieldError::getField).toList());
 
         ErrorResponse response = ErrorResponse.of(ErrorCode.INVALID_INPUT_VALUE, errors);
 
@@ -92,6 +98,27 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     protected ResponseEntity<ErrorResponse> handleMethodNotSupportedException(HttpRequestMethodNotSupportedException e) {
         return toResponse(ErrorCode.METHOD_NOT_ALLOWED);
+    }
+
+    // 지원하지 않는 Content-Type
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    protected ResponseEntity<ErrorResponse> handleMediaTypeNotSupportedException(HttpMediaTypeNotSupportedException e) {
+        return toResponse(ErrorCode.UNSUPPORTED_MEDIA_TYPE);
+    }
+
+    // 업로드 크기 초과
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    protected ResponseEntity<ErrorResponse> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException e) {
+        return toResponse(ErrorCode.IMAGE_TOO_LARGE);
+    }
+
+    // 업로드 형식이 깨진 경우
+    @ExceptionHandler(MultipartException.class)
+    protected ResponseEntity<ErrorResponse> handleMultipartException(MultipartException e) {
+
+        log.warn("Multipart Exception: {}", e.getMessage());
+
+        return toResponse(ErrorCode.INVALID_INPUT_VALUE);
     }
 
     // 그 외

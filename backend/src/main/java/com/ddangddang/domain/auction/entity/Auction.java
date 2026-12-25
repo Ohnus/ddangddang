@@ -93,7 +93,8 @@ public class Auction {
 
     @Builder
     public Auction(Member seller, String title, String description, String imagePath,
-                   long startPrice, long minBidUnit, LocalDateTime startAt, LocalDateTime endAt) {
+                   long startPrice, long minBidUnit, LocalDateTime startAt, LocalDateTime endAt,
+                   LocalDateTime now) {
         this.seller = seller;
         this.title = title;
         this.description = description;
@@ -102,6 +103,6 @@ public class Auction {
         this.minBidUnit = minBidUnit;
         this.startAt = startAt;
         this.endAt = endAt;
-        this.status = AuctionStatus.SCHEDULED;
+        this.status = startAt.isAfter(now) ? AuctionStatus.SCHEDULED : AuctionStatus.ONGOING;
     }
 }

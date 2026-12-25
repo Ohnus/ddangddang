@@ -21,7 +21,14 @@ public enum ResultCode {
     MEMBER_CREATE_SUCCESS(HttpStatus.CREATED, "회원가입이 완료되었습니다."),
     MEMBER_LOGIN_SUCCESS(HttpStatus.OK, "로그인 되었습니다."),
     MEMBER_LOGOUT_SUCCESS(HttpStatus.OK, "로그아웃 되었습니다."),
-    MEMBER_INFO_SUCCESS(HttpStatus.OK, "유저 정보 조회 성공");
+    MEMBER_INFO_SUCCESS(HttpStatus.OK, "유저 정보 조회 성공"),
+
+    /* ==================
+    *  AUCTION(경매)
+    *  ================== */
+    AUCTION_CREATE_SUCCESS(HttpStatus.CREATED, "경매가 등록되었습니다."),
+    AUCTION_LIST_SUCCESS(HttpStatus.OK, "경매 목록 조회 성공"),
+    AUCTION_DETAIL_SUCCESS(HttpStatus.OK, "경매 상세 조회 성공");
 
     private final HttpStatus status;
     private final String message;

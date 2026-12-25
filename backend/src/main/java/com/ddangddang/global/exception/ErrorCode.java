@@ -19,6 +19,7 @@ public enum ErrorCode {
     INVALID_TYPE_VALUE(HttpStatus.BAD_REQUEST, "잘못된 타입 값입니다."),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 주소를 찾을 수 없습니다."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "허용되지 않은 메서드입니다."),
+    UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 요청 형식입니다."),
 
     /* ==================
     *  Authentication(인증)
@@ -44,7 +45,19 @@ public enum ErrorCode {
     MEMBER_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 사용 중인 이메일 또는 닉네임입니다."),
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다."),
     NICKNAME_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다."),
-    INVALID_SIGNUP_ROLE(HttpStatus.BAD_REQUEST, "허용되지 않은 회원 유형입니다.");
+    INVALID_SIGNUP_ROLE(HttpStatus.BAD_REQUEST, "허용되지 않은 회원 유형입니다."),
+
+    /* ==================
+    *  Image(사진)
+    *  ================== */
+    UNSUPPORTED_IMAGE_TYPE(HttpStatus.BAD_REQUEST, "JPG, PNG, WebP 사진만 올릴 수 있습니다."),
+    IMAGE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "사진은 5MB 이하만 올릴 수 있습니다."),
+
+    /* ==================
+    *  Auction(경매)
+    *  ================== */
+    AUCTION_NOT_FOUND(HttpStatus.NOT_FOUND, "경매를 찾을 수 없습니다."),
+    INVALID_AUCTION_PERIOD(HttpStatus.BAD_REQUEST, "시작 시각은 현재 이후, 마감 시각은 시작 시각 이후여야 합니다.");
 
     private final HttpStatus status;
     private final String message;

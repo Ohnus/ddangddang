@@ -96,7 +96,7 @@ public class SecurityConfig {
                 // 배포 서버에서는 /actuator/**를 외부에 열지 않는다(Prometheus만 내부 네트워크로 접근)
                 .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
                 // 경매: 조회와 현재가 SSE는 공개, 등록은 판매자, 입찰은 구매자, 강제 중단은 관리자
-                .requestMatchers(HttpMethod.GET, "/api/v1/auctions/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/auctions/**", "/images/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auctions").hasRole(MemberRoleType.SELLER.name())
                 .requestMatchers(HttpMethod.POST, "/api/v1/auctions/*/bids").hasRole(MemberRoleType.BUYER.name())
                 .requestMatchers(HttpMethod.POST, "/api/v1/auctions/*/cancel").hasRole(MemberRoleType.ADMIN.name())

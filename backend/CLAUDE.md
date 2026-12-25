@@ -2,7 +2,7 @@
 
 백엔드 전용 규칙입니다. 경매 규칙, 비교 조건, 정합성 검증 항목은 루트 `CLAUDE.md`를 따릅니다.
 
-**현재 상태**: 공통 구조(`global/`)와 회원·인증이 구현돼 있습니다. 경매·입찰은 테이블, 엔티티, 리포지토리만 있고, API와 입찰 처리·SSE(5, 6장)는 아직 설계만 있습니다. 구현하면서 달라진 내용은 이 파일도 같이 고치세요.
+**현재 상태**: 공통 구조(`global/`), 회원·인증, 경매 등록·목록·상세가 구현돼 있습니다. 입찰은 테이블, 엔티티, 리포지토리만 있고, 입찰 처리·시작/마감·SSE(5, 6장)는 아직 설계만 있습니다. 구현하면서 달라진 내용은 이 파일도 같이 고치세요.
 
 ---
 
@@ -27,7 +27,7 @@ Windows cmd에서는 `gradlew.bat`, PowerShell에서는 `.\gradlew.bat`, Git Bas
 com.ddangddang
 ├─ domain/<feature>/{controller,dto/{request,response},entity,repository,service}
 │    member / auction / bid
-└─ global/{auth,config,exception,response}
+└─ global/{auth,config,exception,image,response}
 ```
 
 - **응답**: `ResultResponse<T>` + `ResultCode` enum. 임시 응답 바디를 만들지 말고 `ResultCode`에 추가합니다.
@@ -54,7 +54,7 @@ com.ddangddang
 
 | 요청 | 허용 |
 |---|---|
-| `GET /api/v1/auctions/**` (목록·상세·SSE) | 모두 |
+| `GET /api/v1/auctions/**` (목록·상세·SSE), `GET /images/**` | 모두 |
 | `POST /api/v1/auctions` | `SELLER` |
 | `POST /api/v1/auctions/{id}/bids` | `BUYER` |
 | `POST /api/v1/auctions/{id}/cancel` | `ADMIN` |
@@ -73,6 +73,8 @@ com.ddangddang
 - **`spring.jpa.open-in-view: false` 필수.** 켜 두면 SSE 연결이 유지되는 동안 DB 커넥션까지 붙잡을 수 있습니다.
 - `bid`에는 `UNIQUE (auction_id, bid_seq)`를 둡니다. 정합성 규칙은 CHECK 제약으로도 막습니다. 제약 위반은 정상 거절이 아니라 **버그 신호**이므로 잡아서 숨기지 마세요.
 - `auction.image_path`에는 저장 위치만 넣고 전체 URL은 넣지 않습니다. 저장소가 바뀌어도 데이터를 고치지 않기 위해서입니다.
+- **사진**은 `ImageStorage`가 서버 디스크(`IMAGE_DIR`, 기본 `backend/uploads`)에 저장하고 `/images/**`로 공개합니다. 형식은 확장자가 아니라 파일 앞부분의 바이트로 판단합니다(JPG·PNG·WebP, 5MB 이하). 배포할 때는 `IMAGE_DIR`을 컨테이너 밖 볼륨으로 지정해야 재배포해도 사진이 남습니다.
+- 파일 저장처럼 오래 걸리는 일은 트랜잭션 밖에서 합니다. DB 저장이 실패하면 저장한 파일을 지웁니다.
 - JPQL·네이티브 UPDATE에는 JPA Auditing이 적용되지 않습니다. `updated_at`을 직접 갱신합니다.
 
 ### MySQL 동시성 함정
@@ -121,6 +123,7 @@ WHERE auction_id = :auctionId
 
 ### 시작·마감 스케줄러
 
+- 시작 시각을 비우고 등록한 경매는 처음부터 `ONGOING`입니다. 스케줄러는 시작 시각이 미래인 경매만 엽니다.
 - 시작 시각이 된 경매는 `ONGOING`으로, 마감 시각이 지난 경매는 `SOLD`/`UNSOLD`로 바꿉니다.
 - 경매마다 별도 트랜잭션으로 처리해 하나가 실패해도 나머지는 진행합니다.
 - 두 번 실행돼도 결과가 같아야 합니다. 이미 끝난 경매는 건너뜁니다.
@@ -143,7 +146,7 @@ WHERE auction_id = :auctionId
 
 - **단위**: JUnit5 + Mockito. 입찰가 비교, 상태 전이
 - **슬라이스**: `@WebMvcTest`
-- **통합**: `@IntegrationTest`(`support/`)를 붙이면 전체 컨텍스트 + Testcontainers(`mysql:8.4`, `redis:7.2`)로 돕니다. 이미지 태그와 옵션은 `infra/docker-compose.yml`과 같게 유지합니다. 자동 롤백이 없으니 유니크한 값은 테스트마다 다르게 씁니다. H2는 락 동작이 달라 쓰지 않습니다.
+- **통합**: `@IntegrationTest`(`support/`)를 붙이면 전체 컨텍스트 + Testcontainers(`mysql:8.4`, `redis:7.2`)로 돕니다. 이미지 태그와 옵션은 `infra/docker-compose.yml`과 같게 유지합니다. MySQL 데이터 폴더만 메모리(tmpfs)에 두어 빨리 뜨게 했습니다. 자동 롤백이 없으니 유니크한 값은 테스트마다 다르게 씁니다. H2는 락 동작이 달라 쓰지 않습니다.
 - **동시성 테스트는 반드시 통합 테스트**로 만들고, 방식 4종에 같은 테스트를 돌립니다.
   - `ExecutorService` + `CountDownLatch`로 동시에 출발시킵니다.
   - 테스트 메서드에 `@Transactional`을 붙이지 않습니다. 다른 스레드에서 준비 데이터가 보이지 않습니다. 데이터는 직접 정리합니다.

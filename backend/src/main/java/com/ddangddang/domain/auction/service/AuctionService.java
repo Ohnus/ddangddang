@@ -7,6 +7,7 @@ import com.ddangddang.domain.auction.dto.response.AuctionDetailResponseDto;
 import com.ddangddang.domain.auction.dto.response.AuctionListResponseDto;
 import com.ddangddang.domain.auction.entity.Auction;
 import com.ddangddang.domain.auction.repository.AuctionRepository;
+import com.ddangddang.domain.bid.processor.BidProcessor;
 import com.ddangddang.domain.member.repository.MemberRepository;
 import com.ddangddang.global.exception.BusinessException;
 import com.ddangddang.global.exception.ErrorCode;
@@ -25,6 +26,7 @@ public class AuctionService {
 
     private final AuctionRepository auctionRepository;
     private final MemberRepository memberRepository;
+    private final BidProcessor bidProcessor;
     private final ImageStorage imageStorage;
     private final Clock clock;
 
@@ -56,6 +58,11 @@ public class AuctionService {
             }
             throw e;
         }
+    }
+
+    // 입찰과 겹쳐도 결과가 어긋나지 않도록 입찰과 같은 경로로 처리한다.
+    public void cancel(Long auctionId) {
+        bidProcessor.cancel(auctionId);
     }
 
     @Transactional(readOnly = true)

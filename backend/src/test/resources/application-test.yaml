@@ -5,6 +5,11 @@ spring:
     username: test
     password: test
 
+# 테스트에서는 스케줄러를 직접 호출한다.
+auction:
+  scheduler:
+    enabled: false
+
 app:
   image:
     directory: build/test-uploads

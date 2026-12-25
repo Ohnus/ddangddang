@@ -86,6 +86,11 @@ bid:
   # 입찰 동시성 처리 방식. 없는 값을 넣으면 앱이 뜨지 않는다. (현재 pessimistic만 구현)
   strategy: ${BID_STRATEGY:pessimistic}
 
+auction:
+  scheduler:
+    enabled: true
+    delay-ms: 1000   # 이전 실행이 끝난 뒤 다음 실행까지의 간격
+
 app:
   jwt:
     secret-key: ${JWT_SECRET_KEY}

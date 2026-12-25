@@ -11,7 +11,9 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface AuctionRepository extends JpaRepository<Auction, Long> {
@@ -21,6 +23,12 @@ public interface AuctionRepository extends JpaRepository<Auction, Long> {
 
     @EntityGraph(attributePaths = "seller")
     Optional<Auction> findWithSellerById(Long id);
+
+    @Query("SELECT a.id FROM Auction a WHERE a.status = com.ddangddang.domain.auction.entity.AuctionStatus.SCHEDULED AND a.startAt <= :now ORDER BY a.startAt")
+    List<Long> findIdsToOpen(@Param("now") LocalDateTime now);
+
+    @Query("SELECT a.id FROM Auction a WHERE a.status = com.ddangddang.domain.auction.entity.AuctionStatus.ONGOING AND a.endAt <= :now ORDER BY a.endAt")
+    List<Long> findIdsToClose(@Param("now") LocalDateTime now);
 
     // 경매 행을 잠그고 최신 값을 읽는다. 같은 트랜잭션에서 이 경매를 먼저 조회했다면 옛날 값이 나올 수 있다.
     @Lock(LockModeType.PESSIMISTIC_WRITE)

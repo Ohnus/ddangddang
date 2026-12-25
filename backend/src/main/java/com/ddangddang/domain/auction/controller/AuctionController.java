@@ -48,6 +48,14 @@ public class AuctionController {
                 auctionService.create(principal.getUserId(), request, image));
     }
 
+    @Operation(summary = "경매 강제 중단", description = "관리자만 가능합니다. 이미 끝난 경매는 중단할 수 없습니다.")
+    @SecurityRequirement(name = "JWT")
+    @PostMapping("/{auctionId}/cancel")
+    public ResultResponse<?> cancelApi(@PathVariable Long auctionId) {
+        auctionService.cancel(auctionId);
+        return ResultResponse.success(ResultCode.AUCTION_CANCEL_SUCCESS);
+    }
+
     @Operation(summary = "경매 목록", description = "진행 중은 곧 마감되는 순, 시작 전은 곧 시작하는 순, 종료는 최근에 끝난 순입니다.")
     @GetMapping
     public ResultResponse<AuctionListResponseDto> listApi(@Valid @ParameterObject @ModelAttribute AuctionListRequestDto request) {

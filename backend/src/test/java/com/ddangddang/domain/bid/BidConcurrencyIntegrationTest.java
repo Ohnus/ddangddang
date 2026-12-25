@@ -1,6 +1,7 @@
 package com.ddangddang.domain.bid;
 
 import com.ddangddang.domain.auction.entity.Auction;
+import com.ddangddang.domain.auction.entity.AuctionStatus;
 import com.ddangddang.domain.auction.repository.AuctionRepository;
 import com.ddangddang.domain.bid.processor.BidProcessor;
 import com.ddangddang.domain.member.entity.Member;
@@ -31,6 +32,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
@@ -99,6 +101,34 @@ class BidConcurrencyIntegrationTest {
 
             assertThat(result.accepted()).isEqualTo(BIDDERS);
             assertThat(findViolations(auctionId, result.accepted())).hasSize(BIDDERS - 1);
+        }
+
+        @Test
+        @DisplayName("낙찰이 확정된 뒤에 입찰이 반영돼 낙찰자가 바뀐다.")
+        void bidChangesWinnerAfterClose() throws Exception {
+            Long auctionId = saveAuction(Duration.ofSeconds(1));
+            List<Long> bidders = saveBidders(2);
+            LocalDateTime endAt = auctionRepository.findById(auctionId).orElseThrow().getEndAt();
+            BidProcessor fast = unsafe(() -> { });
+            fast.place(auctionId, bidders.get(0), 10_000);
+            CountDownLatch lateBidRead = new CountDownLatch(1);
+            CountDownLatch closed = new CountDownLatch(1);
+
+            try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+                Future<?> lateBid = executor.submit(() -> unsafe(() -> {
+                    lateBidRead.countDown();
+                    await(closed);
+                }).place(auctionId, bidders.get(1), 11_000));
+                await(lateBidRead);
+                sleepUntil(endAt.plusNanos(100_000_000));
+                assertThat(fast.close(auctionId)).isTrue();
+                assertThat(highestBidderId(auctionId)).isEqualTo(bidders.get(0));
+                closed.countDown();
+                lateBid.get(10, TimeUnit.SECONDS);
+            }
+
+            assertThat(auctionRepository.findById(auctionId).orElseThrow().getStatus()).isEqualTo(AuctionStatus.SOLD);
+            assertThat(highestBidderId(auctionId)).isEqualTo(bidders.get(1));
         }
 
         private BidProcessor unsafeTogether() {
@@ -173,6 +203,79 @@ class BidConcurrencyIntegrationTest {
             }
             assertThat(findViolations(auctionId, 0)).isEmpty();
         }
+
+        @Test
+        @DisplayName("입찰이 몰리는 중에 마감돼도, 확정한 뒤에는 입찰이 하나도 반영되지 않는다.")
+        void acceptsNothingAfterClose() throws Exception {
+            Long auctionId = saveAuction(Duration.ofMillis(700));
+
+            finishDuringBids(auctionId, () -> bidProcessor.close(auctionId), AuctionStatus.SOLD);
+        }
+
+        @Test
+        @DisplayName("입찰이 몰리는 중에 강제 중단해도, 중단한 뒤에는 입찰이 하나도 반영되지 않는다.")
+        void acceptsNothingAfterCancel() throws Exception {
+            Long auctionId = saveAuction(Duration.ofHours(1));
+            LocalDateTime cancelAt = LocalDateTime.now().plusNanos(500_000_000);
+
+            finishDuringBids(auctionId, () -> {
+                if (LocalDateTime.now().isBefore(cancelAt)) {
+                    return false;
+                }
+                bidProcessor.cancel(auctionId);
+                return true;
+            }, AuctionStatus.CANCELED);
+        }
+
+        // 경매가 끝날 때까지 여러 명이 계속 입찰하고, 끝난 순간의 결과가 그 뒤로 바뀌지 않는지 본다.
+        private void finishDuringBids(Long auctionId, BooleanSupplier finish, AuctionStatus expected) throws Exception {
+            List<Long> bidders = saveBidders(15);
+            AtomicInteger step = new AtomicInteger();
+            Map<String, Object> atFinish;
+            int accepted = 0;
+
+            try (ExecutorService executor = Executors.newFixedThreadPool(bidders.size())) {
+                List<Future<Integer>> futures = bidders.stream().map(bidder -> executor.submit(() -> {
+                    int success = 0;
+                    while (true) {
+                        Object outcome = attempt(bidProcessor, auctionId, bidder,
+                                START_PRICE + step.getAndIncrement() * MIN_BID_UNIT);
+                        if (outcome == ErrorCode.AUCTION_ENDED || outcome == ErrorCode.AUCTION_NOT_ONGOING) {
+                            return success;
+                        }
+                        if (outcome instanceof RuntimeException e) {
+                            throw e;
+                        }
+                        success += outcome.equals(true) ? 1 : 0;
+                    }
+                })).toList();
+
+                while (!finish.getAsBoolean()) {
+                    Thread.sleep(5);
+                }
+                atFinish = snapshot(auctionId);
+                for (Future<Integer> future : futures) {
+                    accepted += future.get(30, TimeUnit.SECONDS);
+                }
+            }
+
+            assertThat(accepted).isPositive();
+            assertThat(atFinish.get("status")).isEqualTo(expected.name());
+            assertThat(snapshot(auctionId)).isEqualTo(atFinish);
+            assertThat(findViolations(auctionId, accepted)).isEmpty();
+        }
+
+        private Map<String, Object> snapshot(Long auctionId) {
+            return jdbcTemplate.queryForMap("""
+                    SELECT a.status, a.current_price, a.highest_bidder_id, a.bid_count,
+                           (SELECT COUNT(*) FROM bid b WHERE b.auction_id = a.auction_id) AS saved_bids
+                    FROM auction a WHERE a.auction_id = ?""", auctionId);
+        }
+    }
+
+    private Long highestBidderId(Long auctionId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT highest_bidder_id FROM auction WHERE auction_id = ?", Long.class, auctionId);
     }
 
     // 성공하면 true, 정상 거절이면 ErrorCode, 그 밖의 오류는 예외 그대로
@@ -223,7 +326,7 @@ class BidConcurrencyIntegrationTest {
         }
     }
 
-    // 루트 CLAUDE.md 6장의 정합성 검증 1~3번. 어긋난 내용을 모아서 돌려준다.
+    // 루트 CLAUDE.md 6장의 정합성 검증 1~3번. 4번(마감 이후)은 finishDuringBids에서 확인한다. 어긋난 내용을 모아서 돌려준다.
     private List<String> findViolations(Long auctionId, int accepted) {
         List<String> violations = new ArrayList<>();
         Map<String, Object> auction = jdbcTemplate.queryForMap(

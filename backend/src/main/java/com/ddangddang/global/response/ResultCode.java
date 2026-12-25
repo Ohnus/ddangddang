@@ -27,6 +27,7 @@ public enum ResultCode {
     *  AUCTION(경매)
     *  ================== */
     AUCTION_CREATE_SUCCESS(HttpStatus.CREATED, "경매가 등록되었습니다."),
+    AUCTION_CANCEL_SUCCESS(HttpStatus.OK, "경매를 중단했습니다."),
     AUCTION_LIST_SUCCESS(HttpStatus.OK, "경매 목록 조회 성공"),
     AUCTION_DETAIL_SUCCESS(HttpStatus.OK, "경매 상세 조회 성공"),
 

@@ -44,4 +44,21 @@ class UnsafeBidProcessor implements BidProcessor {
             return new BidCreateResponseDto(bidSeq, price);
         });
     }
+
+    @Override
+    public boolean close(Long auctionId) {
+        return jdbcTemplate.update("""
+                UPDATE auction SET status = IF(bid_count > 0, 'SOLD', 'UNSOLD')
+                WHERE auction_id = ? AND status = 'ONGOING' AND end_at <= SYSDATE(6)""", auctionId) == 1;
+    }
+
+    @Override
+    public boolean open(Long auctionId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void cancel(Long auctionId) {
+        throw new UnsupportedOperationException();
+    }
 }

@@ -174,9 +174,9 @@ class AuctionApiIntegrationTest {
         @Test
         @DisplayName("진행 중인 경매를 곧 마감되는 순으로 나눠서 돌려준다.")
         void listsOngoingByEndAt() throws Exception {
-            // 다른 테스트의 경매보다 먼저 마감되도록 해서 맨 앞에 오게 한다.
+            // 다른 테스트가 남긴 경매보다 항상 앞에 오도록 아주 이른 시각을 쓴다.
             Member seller = saveMember(MemberRoleType.SELLER);
-            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime now = LocalDateTime.of(2000, 1, 1, 0, 0);
             Long second = saveAuction(seller, now, now.plusMinutes(2));
             Long first = saveAuction(seller, now, now.plusMinutes(1));
             Long scheduled = saveAuction(seller, now.plusSeconds(30), now.plusMinutes(1));
@@ -244,7 +244,7 @@ class AuctionApiIntegrationTest {
     private Long saveAuction(Member seller, LocalDateTime startAt, LocalDateTime endAt) {
         return auctionRepository.save(Auction.builder()
                 .seller(seller).title("물건").description("설명").startPrice(1_000).minBidUnit(100)
-                .startAt(startAt).endAt(endAt).now(LocalDateTime.now())
+                .startAt(startAt).endAt(endAt).now(LocalDateTime.of(2000, 1, 1, 0, 0))
                 .build()).getId();
     }
 

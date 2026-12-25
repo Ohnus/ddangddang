@@ -2,6 +2,7 @@ package com.ddangddang.domain.auction.entity;
 
 import com.ddangddang.domain.bid.exception.BidRejectedException;
 import com.ddangddang.domain.member.entity.Member;
+import com.ddangddang.global.exception.BusinessException;
 import com.ddangddang.global.exception.ErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -128,6 +129,33 @@ public class Auction {
         if (price < getMinBidPrice()) {
             throw rejectBid(ErrorCode.BID_PRICE_TOO_LOW);
         }
+    }
+
+    // 시작 시각이 됐으면 연다. 바꿀 것이 없으면 false
+    public boolean open(LocalDateTime now) {
+        if (status != AuctionStatus.SCHEDULED || now.isBefore(startAt)) {
+            return false;
+        }
+        this.status = AuctionStatus.ONGOING;
+        return true;
+    }
+
+    // 마감 시각이 지났으면 결과를 확정한다. 낙찰자는 이 순간의 최고 입찰자다. 바꿀 것이 없으면 false
+    public boolean close(LocalDateTime now) {
+        if (status != AuctionStatus.ONGOING || now.isBefore(endAt)) {
+            return false;
+        }
+        this.status = bidCount > 0 ? AuctionStatus.SOLD : AuctionStatus.UNSOLD;
+        return true;
+    }
+
+    // 관리자 중단. 아직 확정 전이어도 마감 시각이 지났으면 이미 결과가 정해진 경매이므로 중단할 수 없다.
+    public void cancel(LocalDateTime now) {
+        boolean cancelable = status == AuctionStatus.SCHEDULED || status == AuctionStatus.ONGOING;
+        if (!cancelable || !now.isBefore(endAt)) {
+            throw new BusinessException(ErrorCode.AUCTION_ALREADY_FINISHED);
+        }
+        this.status = AuctionStatus.CANCELED;
     }
 
     // 지금 입찰할 수 있는 최소 금액

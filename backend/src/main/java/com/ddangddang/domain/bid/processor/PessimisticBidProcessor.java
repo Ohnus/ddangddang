@@ -32,8 +32,7 @@ public class PessimisticBidProcessor implements BidProcessor {
     @Transactional
     public BidCreateResponseDto place(Long auctionId, Long bidderId, long price) {
         // 락 조회가 이 트랜잭션의 첫 DB 작업이어야 한다. 먼저 일반 조회를 하면 옛날 값을 볼 수 있다.
-        Auction auction = auctionRepository.findByIdForUpdate(auctionId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.AUCTION_NOT_FOUND));
+        Auction auction = lock(auctionId);
         Member bidder = memberRepository.getReferenceById(bidderId);
 
         // 락을 기다리는 사이 마감이 지났을 수 있으므로 시각은 락을 얻은 뒤에 읽는다.
@@ -45,5 +44,29 @@ public class PessimisticBidProcessor implements BidProcessor {
         bidRepository.save(new Bid(auction, bidder, price, bidSeq));
 
         return new BidCreateResponseDto(bidSeq, price);
+    }
+
+    @Override
+    @Transactional
+    public boolean open(Long auctionId) {
+        return lock(auctionId).open(LocalDateTime.now(clock));
+    }
+
+    // 진행 중이던 입찰이 끝나야 락을 얻으므로 그 결과까지 반영해 확정하고, 뒤에 온 입찰은 바뀐 상태를 보고 거절된다.
+    @Override
+    @Transactional
+    public boolean close(Long auctionId) {
+        return lock(auctionId).close(LocalDateTime.now(clock));
+    }
+
+    @Override
+    @Transactional
+    public void cancel(Long auctionId) {
+        lock(auctionId).cancel(LocalDateTime.now(clock));
+    }
+
+    private Auction lock(Long auctionId) {
+        return auctionRepository.findByIdForUpdate(auctionId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.AUCTION_NOT_FOUND));
     }
 }

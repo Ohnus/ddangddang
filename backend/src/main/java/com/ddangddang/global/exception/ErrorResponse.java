@@ -1,5 +1,6 @@
 package com.ddangddang.global.exception;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
@@ -12,24 +13,27 @@ public class ErrorResponse {
     private final String message;
     private final List<FieldError> errors;
 
-    private ErrorResponse(ErrorCode errorCode) {
-        this.status = errorCode.getStatus().value();
-        this.message = errorCode.getMessage();
-        this.errors = List.of();
-    }
+    // 예외에 따라 추가로 알려주는 값(예: 입찰 거절 시 현재가). 없으면 응답에서 뺀다.
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private final Object detail;
 
-    private ErrorResponse(ErrorCode errorCode, List<FieldError> errors) {
+    private ErrorResponse(ErrorCode errorCode, List<FieldError> errors, Object detail) {
         this.status = errorCode.getStatus().value();
         this.message = errorCode.getMessage();
         this.errors = errors;
+        this.detail = detail;
     }
 
     public static ErrorResponse of(ErrorCode errorCode) {
-        return new ErrorResponse(errorCode);
+        return new ErrorResponse(errorCode, List.of(), null);
     }
 
     public static ErrorResponse of(ErrorCode errorCode, List<FieldError> errors) {
-        return new ErrorResponse(errorCode, errors);
+        return new ErrorResponse(errorCode, errors, null);
+    }
+
+    public static ErrorResponse of(BusinessException e) {
+        return new ErrorResponse(e.getErrorcode(), List.of(), e.getDetail());
     }
 
     // 어느 필드가 잘못됐는지 알림

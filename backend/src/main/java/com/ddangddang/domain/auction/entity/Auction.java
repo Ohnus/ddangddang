@@ -1,6 +1,8 @@
 package com.ddangddang.domain.auction.entity;
 
+import com.ddangddang.domain.bid.exception.BidRejectedException;
 import com.ddangddang.domain.member.entity.Member;
+import com.ddangddang.global.exception.ErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
@@ -104,5 +106,36 @@ public class Auction {
         this.startAt = startAt;
         this.endAt = endAt;
         this.status = startAt.isAfter(now) ? AuctionStatus.SCHEDULED : AuctionStatus.ONGOING;
+    }
+
+    // 입찰을 반영하고 이 입찰의 순번을 돌려준다.
+    public int placeBid(Member bidder, long price, LocalDateTime now) {
+        validateBid(price, now);
+        this.currentPrice = price;
+        this.highestBidder = bidder;
+        this.bidCount++;
+        return bidCount;
+    }
+
+    // 입찰 성공 조건. 조건부 UPDATE와 Redis Lua는 같은 규칙을 따로 쓰므로 바꿀 때 함께 고친다.
+    public void validateBid(long price, LocalDateTime now) {
+        if (status == AuctionStatus.SCHEDULED || status == AuctionStatus.CANCELED) {
+            throw rejectBid(ErrorCode.AUCTION_NOT_ONGOING);
+        }
+        if (status != AuctionStatus.ONGOING || !now.isBefore(endAt)) {
+            throw rejectBid(ErrorCode.AUCTION_ENDED);
+        }
+        if (price < getMinBidPrice()) {
+            throw rejectBid(ErrorCode.BID_PRICE_TOO_LOW);
+        }
+    }
+
+    // 지금 입찰할 수 있는 최소 금액
+    public long getMinBidPrice() {
+        return currentPrice == null ? startPrice : currentPrice + minBidUnit;
+    }
+
+    private BidRejectedException rejectBid(ErrorCode errorCode) {
+        return new BidRejectedException(errorCode, currentPrice, getMinBidPrice());
     }
 }

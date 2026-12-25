@@ -22,6 +22,10 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
+  jackson:
+    deserialization:
+      accept-float-as-int: false   # 10000.9원을 10000원으로 조용히 자르지 않고 400으로 거절한다
+
   servlet:
     multipart:
       max-file-size: 5MB
@@ -77,6 +81,10 @@ springdoc:
     display-request-duration: true
   api-docs:
     path: /api-docs
+
+bid:
+  # 입찰 동시성 처리 방식. 없는 값을 넣으면 앱이 뜨지 않는다. (현재 pessimistic만 구현)
+  strategy: ${BID_STRATEGY:pessimistic}
 
 app:
   jwt:

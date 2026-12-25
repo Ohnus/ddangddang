@@ -57,7 +57,15 @@ public enum ErrorCode {
     *  Auction(경매)
     *  ================== */
     AUCTION_NOT_FOUND(HttpStatus.NOT_FOUND, "경매를 찾을 수 없습니다."),
-    INVALID_AUCTION_PERIOD(HttpStatus.BAD_REQUEST, "시작 시각은 현재 이후, 마감 시각은 시작 시각 이후여야 합니다.");
+    INVALID_AUCTION_PERIOD(HttpStatus.BAD_REQUEST, "시작 시각은 현재 이후, 마감 시각은 시작 시각 이후여야 합니다."),
+
+    /* ==================
+    *  Bid(입찰 거절)
+    *  부하 테스트에서 사유별로 집계하므로 하나로 합치지 않는다.
+    *  ================== */
+    BID_PRICE_TOO_LOW(HttpStatus.CONFLICT, "입찰할 수 있는 최소 금액보다 낮습니다."),
+    AUCTION_ENDED(HttpStatus.CONFLICT, "마감된 경매입니다."),
+    AUCTION_NOT_ONGOING(HttpStatus.CONFLICT, "진행 중인 경매가 아닙니다.");
 
     private final HttpStatus status;
     private final String message;

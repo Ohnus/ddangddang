@@ -28,7 +28,12 @@ public enum ResultCode {
     *  ================== */
     AUCTION_CREATE_SUCCESS(HttpStatus.CREATED, "경매가 등록되었습니다."),
     AUCTION_LIST_SUCCESS(HttpStatus.OK, "경매 목록 조회 성공"),
-    AUCTION_DETAIL_SUCCESS(HttpStatus.OK, "경매 상세 조회 성공");
+    AUCTION_DETAIL_SUCCESS(HttpStatus.OK, "경매 상세 조회 성공"),
+
+    /* ==================
+    *  BID(입찰)
+    *  ================== */
+    BID_CREATE_SUCCESS(HttpStatus.CREATED, "입찰했습니다.");
 
     private final HttpStatus status;
     private final String message;

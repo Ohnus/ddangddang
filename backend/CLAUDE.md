@@ -2,7 +2,7 @@
 
 백엔드 전용 규칙입니다. 경매 규칙, 비교 조건, 정합성 검증 항목은 루트 `CLAUDE.md`를 따릅니다.
 
-**현재 상태**: 공통 구조(`global/`), 회원·인증, 경매 등록·목록·상세가 구현돼 있습니다. 입찰은 테이블, 엔티티, 리포지토리만 있고, 입찰 처리·시작/마감·SSE(5, 6장)는 아직 설계만 있습니다. 구현하면서 달라진 내용은 이 파일도 같이 고치세요.
+**현재 상태**: 공통 구조(`global/`), 회원·인증, 경매 등록·목록·상세, 입찰(비관적 락)이 구현돼 있습니다. 나머지 입찰 방식 3종, 시작·마감·강제 중단, SSE(5, 6장)는 아직 설계만 있습니다. 구현하면서 달라진 내용은 이 파일도 같이 고치세요.
 
 ---
 
@@ -32,8 +32,9 @@ com.ddangddang
 
 - **응답**: `ResultResponse<T>` + `ResultCode` enum. 임시 응답 바디를 만들지 말고 `ResultCode`에 추가합니다.
 - **예외**: 비즈니스 규칙 위반은 `BusinessException(ErrorCode.X)`. 변환은 `GlobalExceptionHandler` 한 곳에서만 하고 컨트롤러별 try/catch는 금지합니다. 클라이언트 잘못은 4xx로 나가야 합니다. 5xx는 부하 테스트에서 시스템 오류로 집계됩니다.
+- 메시지 말고 더 알려줄 값이 있으면 `BusinessException.getDetail()`을 재정의합니다. 응답의 `detail`에 담깁니다. 입찰 거절은 `BidRejectedException`이 현재가와 최소 입찰 금액을 담습니다.
 - **API 경로**: `/api/v1/...`
-- **입찰 거절도 `ErrorCode`로 구분**합니다: 가격 미달 / 마감됨 / 진행 중 아님 / 재시도 소진. 부하 테스트에서 나눠 집계해야 하므로 하나로 합치지 마세요.
+- **입찰 거절도 `ErrorCode`로 구분**합니다: 가격 미달 / 마감됨 / 진행 중 아님 / 재시도 소진. 부하 테스트에서 나눠 집계해야 하므로 하나로 합치지 마세요. `BidService`가 결과별로 `bid_requests_total{result=...}`에 셉니다.
 - **금액은 `long` / `BIGINT`** (원 단위). `double`, `float` 금지.
 - **시간대는 JVM, MySQL, 커넥션 모두 `Asia/Seoul`로 통일**합니다. JVM은 `build.gradle`에서 고정했고, 배포할 때는 `-Duser.timezone=Asia/Seoul`을 따로 지정해야 합니다. 앱 시각은 `Clock` 빈으로 주입받아 테스트에서 고정할 수 있게 합니다.
 
@@ -88,9 +89,9 @@ com.ddangddang
 
 ## 5. 입찰 처리
 
-`BidProcessor` 인터페이스와 구현체 4종을 두고 `bid.strategy` 설정값(`pessimistic | optimistic | conditional | redis`)으로 선택합니다. 입찰뿐 아니라 **마감과 강제 중단도 이 인터페이스를 거칩니다**.
+`BidProcessor` 인터페이스와 구현체 4종을 두고 `bid.strategy` 설정값(`pessimistic | optimistic | conditional | redis`)으로 선택합니다. 지금은 `pessimistic`만 있습니다. 입찰뿐 아니라 **마감과 강제 중단도 이 인터페이스를 거칩니다**.
 
-입찰가 비교는 도메인 클래스 한 곳에 모읍니다. 조건부 UPDATE와 Lua는 같은 규칙을 SQL·스크립트로 다시 쓸 수밖에 없으므로, **규칙을 바꾸면 세 곳을 함께 고치고** 4종에 같은 경계값 테스트를 돌립니다.
+입찰 성공 조건은 `Auction.validateBid()` 한 곳에 모읍니다. 조건부 UPDATE와 Lua는 같은 규칙을 SQL·스크립트로 다시 쓸 수밖에 없으므로, **규칙을 바꾸면 세 곳을 함께 고치고** 4종에 같은 경계값 테스트를 돌립니다.
 
 | 방식 | 지킬 것 |
 |---|---|
@@ -151,6 +152,7 @@ WHERE auction_id = :auctionId
   - `ExecutorService` + `CountDownLatch`로 동시에 출발시킵니다.
   - 테스트 메서드에 `@Transactional`을 붙이지 않습니다. 다른 스레드에서 준비 데이터가 보이지 않습니다. 데이터는 직접 정리합니다.
   - 루트 `CLAUDE.md` 6장의 검증 항목을 모두 확인합니다.
+  - 동시성 처리가 없는 버전은 `src/test`의 `UnsafeBidProcessor`입니다. 문제를 재현할 때만 쓰고 `main`으로 옮기지 않습니다.
   - 서로 다른 금액 / 모두 같은 금액 / 마감과 동시 입찰, 세 가지 상황을 포함합니다.
 - `@DisplayName`은 한글 문장으로 쓰고 마침표로 끝냅니다.
 

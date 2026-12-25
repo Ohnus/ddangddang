@@ -30,12 +30,9 @@ public class GlobalExceptionHandler {
         // 입찰 거절처럼 정상적으로 자주 발생하는 응답이라 스택트레이스는 남기지 않는다.
         log.warn("Business Exception: {}", e.getErrorcode());
 
-        ErrorCode errorCode = e.getErrorcode();
-        ErrorResponse response = ErrorResponse.of(errorCode);
-
         return ResponseEntity
-                .status(errorCode.getStatus())
-                .body(response);
+                .status(e.getErrorcode().getStatus())
+                .body(ErrorResponse.of(e));
     }
 
     // 검증 예외(@RequestBody, @ModelAttribute + @Valid)

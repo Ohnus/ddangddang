@@ -1,0 +1,13 @@
+# 비밀 값
+.env
+.env.*
+!.env.example
+*.pem
+
+# 개인 설정
+.claude/settings.local.json
+.idea/
+.vscode/
+*.iml
+
+.DS_Store

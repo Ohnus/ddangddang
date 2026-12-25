@@ -1,0 +1,157 @@
+# backend/CLAUDE.md
+
+백엔드 전용 규칙입니다. 경매 규칙, 비교 조건, 정합성 검증 항목은 루트 `CLAUDE.md`를 따릅니다.
+
+**현재 상태**: 공통 구조(`global/`)와 회원·인증이 구현돼 있습니다. 경매·입찰·SSE(4~6장의 해당 내용)는 아직 없고 설계만 있습니다. 구현하면서 달라진 내용은 이 파일도 같이 고치세요.
+
+---
+
+## 1. 커맨드
+
+Windows cmd에서는 `gradlew.bat`, PowerShell에서는 `.\gradlew.bat`, Git Bash에서는 `./gradlew`를 씁니다.
+
+```bash
+./gradlew bootRun                          # 로컬 실행 (포트 8099, MySQL·Redis가 떠 있어야 함)
+./gradlew test                             # 전체 테스트 (Docker 필요 — Testcontainers)
+./gradlew test --tests "*MemberAuthIntegrationTest"
+./gradlew build
+```
+
+`.env`는 저장소 루트의 것을 `spring.config.import`로 읽습니다. 별도 라이브러리는 쓰지 않습니다. 같은 이름의 환경변수가 있으면 환경변수가 우선합니다. 테스트는 `.env` 없이 돌아야 하므로, 필수 값을 추가하면 `application-test.yaml`에도 넣습니다.
+
+---
+
+## 2. 패키지와 공통 규칙
+
+```
+com.ddangddang
+├─ domain/<feature>/{controller,dto/{request,response},entity,repository,service}
+│    member / auction / bid
+└─ global/{auth,config,exception,response}
+```
+
+- **응답**: `ResultResponse<T>` + `ResultCode` enum. 임시 응답 바디를 만들지 말고 `ResultCode`에 추가합니다.
+- **예외**: 비즈니스 규칙 위반은 `BusinessException(ErrorCode.X)`. 변환은 `GlobalExceptionHandler` 한 곳에서만 하고 컨트롤러별 try/catch는 금지합니다. 클라이언트 잘못은 4xx로 나가야 합니다. 5xx는 부하 테스트에서 시스템 오류로 집계됩니다.
+- **API 경로**: `/api/v1/...`
+- **입찰 거절도 `ErrorCode`로 구분**합니다: 가격 미달 / 마감됨 / 진행 중 아님 / 재시도 소진. 부하 테스트에서 나눠 집계해야 하므로 하나로 합치지 마세요.
+- **금액은 `long` / `BIGINT`** (원 단위). `double`, `float` 금지.
+- **시간대는 JVM, MySQL, 커넥션 모두 `Asia/Seoul`로 통일**합니다. JVM은 `build.gradle`에서 고정했고, 배포할 때는 `-Duser.timezone=Asia/Seoul`을 따로 지정해야 합니다. 앱 시각은 `Clock` 빈으로 주입받아 테스트에서 고정할 수 있게 합니다.
+
+---
+
+## 3. 회원·인증
+
+이전 프로젝트(`tickle-settlement`)에서 가져와 고친 코드입니다. **원본 프로젝트는 읽기만 하고 수정하지 마세요.**
+
+구조 (STATELESS):
+- 로그인(`LoginFilter`)과 로그아웃(`LogoutFilter`)은 컨트롤러가 아니라 **필터가 처리**합니다. `AuthDummyController`는 Swagger 문서용이며 실제로 호출되지 않습니다.
+- Access는 응답 바디로 주고 `Authorization: Bearer`로 받습니다. Refresh는 HttpOnly 쿠키 + Redis 화이트리스트(`refresh:user:{id}`)입니다. 회원당 하나라서 다른 기기에서 로그인하면 이전 기기는 재발급이 안 됩니다.
+- 재발급하면 Refresh Token도 바뀌고 이전 것은 바로 무효가 됩니다.
+- `JwtFilter`는 **`LogoutFilter` 앞**에 등록합니다. 뒤에 두면 로그아웃 시점에 인증 정보가 비어 있습니다.
+- HTTPS로 배포하면 `JwtService.createCookie`의 `setSecure(true)`를 켭니다.
+
+인가 (`SecurityConfig`, 경매 규칙도 미리 등록돼 있음):
+
+| 요청 | 허용 |
+|---|---|
+| `GET /api/v1/auctions/**` (목록·상세·SSE) | 모두 |
+| `POST /api/v1/auctions` | `SELLER` |
+| `POST /api/v1/auctions/{id}/bids` | `BUYER` |
+| `POST /api/v1/auctions/{id}/cancel` | `ADMIN` |
+| 가입, 로그인, 로그아웃, 재발급, 중복 확인, Swagger, `/actuator/health`, `/actuator/prometheus` | 모두 |
+| 그 외 | 로그인한 회원 |
+
+- 배포 서버에서는 `/actuator/**`를 외부에 열지 않습니다. Prometheus만 내부 네트워크로 접근합니다.
+- 관리자 계정은 가입 API로 만들 수 없습니다. DB에 직접 넣습니다.
+
+---
+
+## 4. 영속성 (MySQL 8.4)
+
+- DDL은 `resources/schema/ddangddang-schema.sql`이 전담하고 `ddl-auto: validate`를 씁니다. 테이블 변경은 반드시 스크립트를 고칩니다.
+- MySQL은 `CREATE INDEX IF NOT EXISTS`를 지원하지 않습니다. 인덱스는 `CREATE TABLE IF NOT EXISTS` 안에 함께 선언합니다.
+- **`spring.jpa.open-in-view: false` 필수.** 켜 두면 SSE 연결이 유지되는 동안 DB 커넥션까지 붙잡을 수 있습니다.
+- `bid`에는 `UNIQUE (auction_id, bid_seq)`를 둡니다.
+
+### MySQL 동시성 함정
+
+1. **기본 격리 수준이 `REPEATABLE READ`입니다.** 트랜잭션에서 일반 `SELECT`를 먼저 하면 이후 일반 조회는 그 시점의 옛날 값을 봅니다. 입찰 트랜잭션에서는 **락 조회나 UPDATE를 첫 번째 DB 작업으로** 둡니다.
+2. **이미 읽은 엔티티는 락 조회를 해도 옛날 값일 수 있습니다.** JPA 1차 캐시 때문입니다. 락 없이 먼저 조회한 경매를 같은 트랜잭션에서 다시 락으로 조회하지 마세요.
+3. **`bid`에 `auction` FK가 있으면 교착이 생길 수 있습니다.** 자식 INSERT가 부모 행에 공유 락을 걸기 때문에, 두 트랜잭션이 INSERT 후 같은 경매를 UPDATE하면 서로를 기다립니다. **경매 UPDATE를 먼저 DB에 보낸 뒤(`flush`) 입찰을 INSERT**합니다.
+4. **`NOW()`는 문장 시작 시각입니다.** 락 대기 중 마감이 지나도 통과합니다. SQL에서 마감을 비교할 때는 실제 실행 시각인 **`SYSDATE(6)`** 를 씁니다.
+
+---
+
+## 5. 입찰 처리
+
+`BidProcessor` 인터페이스와 구현체 4종을 두고 `bid.strategy` 설정값(`pessimistic | optimistic | conditional | redis`)으로 선택합니다. 입찰뿐 아니라 **마감과 강제 중단도 이 인터페이스를 거칩니다**.
+
+입찰가 비교는 도메인 클래스 한 곳에 모읍니다. 조건부 UPDATE와 Lua는 같은 규칙을 SQL·스크립트로 다시 쓸 수밖에 없으므로, **규칙을 바꾸면 세 곳을 함께 고치고** 4종에 같은 경계값 테스트를 돌립니다.
+
+| 방식 | 지킬 것 |
+|---|---|
+| 비관적 락 | 마감 시각은 **락을 얻은 뒤의 시각**으로 판단 |
+| 낙관적 락 | 재시도는 **트랜잭션 바깥**에서, 시도마다 새 트랜잭션으로. 최대 3회. 재시도할 때마다 최신 값으로 다시 검증 |
+| 조건부 UPDATE | 아래 SQL. 영향 행이 0이면 경매를 다시 조회해 거절 사유를 구분 |
+| Redis Lua | 아래 참고 |
+
+```sql
+UPDATE auction
+SET current_price = :price,
+    highest_bidder_id = :bidderId,
+    bid_count = bid_count + 1
+WHERE id = :auctionId
+  AND status = 'ONGOING'
+  AND end_at > SYSDATE(6)
+  AND ( (bid_count = 0 AND :price >= start_price)
+     OR (bid_count > 0 AND :price >= current_price + min_bid_unit) )
+```
+
+`bid_seq`는 갱신된 `bid_count` 값입니다. UPDATE한 행은 커밋 전까지 잠겨 있으므로 같은 트랜잭션에서 다시 읽으면 자기 순번입니다.
+
+### Redis Lua
+
+- 상태, 마감 시각, 가격 검증과 순번 발급을 스크립트 하나에서 처리합니다. 시각은 Redis `TIME`을 씁니다.
+- **승인 순서와 DB 저장 순서가 다를 수 있습니다.** DB의 현재가는 자기 순번이 더 클 때만 갱신합니다(`bid_count < :seq`).
+- 마감은 Redis에서 먼저 닫아 새 승인을 막고, **승인된 마지막 순번까지 DB에 저장된 것을 확인한 뒤** 낙찰을 확정합니다.
+- **미결정**: Redis 승인 후 DB 저장이 실패했을 때의 처리, Redis 재시작 시 복구. 구현 전에 정하고 여기에 기록합니다. 임의로 정하지 말고 먼저 물어보세요.
+
+### 시작·마감 스케줄러
+
+- 시작 시각이 된 경매는 `ONGOING`으로, 마감 시각이 지난 경매는 `SOLD`/`UNSOLD`로 바꿉니다.
+- 경매마다 별도 트랜잭션으로 처리해 하나가 실패해도 나머지는 진행합니다.
+- 두 번 실행돼도 결과가 같아야 합니다. 이미 끝난 경매는 건너뜁니다.
+- 스케줄러가 늦게 돌아도 입찰은 마감 시각 비교에서 거절됩니다.
+
+---
+
+## 6. SSE
+
+- `GET /api/v1/auctions/{id}/stream`, 인증 없음. 브라우저 `EventSource`는 `Authorization` 헤더를 보낼 수 없고, 현재가는 공개 정보입니다.
+- 연결 직후 현재 상태를 한 번 보내고, 이후 입찰 성공과 마감 때 보냅니다. 재연결한 화면도 이것으로 최신 값을 맞춥니다.
+- 이벤트에 `bidSeq`를 넣습니다. 전송 순서가 뒤바뀌어도 화면이 옛날 가격으로 돌아가지 않게 하기 위해서입니다.
+- 전파는 `@TransactionalEventListener(AFTER_COMMIT)`에서 **별도 스레드로** 합니다. 구독자가 많거나 느려도 입찰 응답이 늦어지면 안 됩니다.
+- 전송 실패는 로그만 남기고 그 연결을 정리합니다. 완료·타임아웃·에러 때 반드시 구독 목록에서 제거합니다.
+- 서버는 한 대를 전제로 합니다. 여러 대로 늘릴 때의 Redis Pub/Sub은 필요해지면 결정합니다.
+
+---
+
+## 7. 테스트
+
+- **단위**: JUnit5 + Mockito. 입찰가 비교, 상태 전이
+- **슬라이스**: `@WebMvcTest`
+- **통합**: `@IntegrationTest`(`support/`)를 붙이면 전체 컨텍스트 + Testcontainers(`mysql:8.4`, `redis:7.2`)로 돕니다. 이미지 태그와 옵션은 `infra/docker-compose.yml`과 같게 유지합니다. 자동 롤백이 없으니 유니크한 값은 테스트마다 다르게 씁니다. H2는 락 동작이 달라 쓰지 않습니다.
+- **동시성 테스트는 반드시 통합 테스트**로 만들고, 방식 4종에 같은 테스트를 돌립니다.
+  - `ExecutorService` + `CountDownLatch`로 동시에 출발시킵니다.
+  - 테스트 메서드에 `@Transactional`을 붙이지 않습니다. 다른 스레드에서 준비 데이터가 보이지 않습니다. 데이터는 직접 정리합니다.
+  - 루트 `CLAUDE.md` 6장의 검증 항목을 모두 확인합니다.
+  - 서로 다른 금액 / 모두 같은 금액 / 마감과 동시 입찰, 세 가지 상황을 포함합니다.
+- `@DisplayName`은 한글 문장으로 쓰고 마침표로 끝냅니다.
+
+---
+
+## 8. 부하 테스트 전 확인
+
+- `SQL_LOG_LEVEL=OFF`로 SQL 로그를 끕니다.
+- 커넥션 풀(`DB_POOL_SIZE`), 톰캣 스레드 수는 4종 모두 같은 값으로 고정하고 기록합니다.
+- 로그인(BCrypt)이 측정에 섞이지 않도록 토큰은 미리 발급합니다.

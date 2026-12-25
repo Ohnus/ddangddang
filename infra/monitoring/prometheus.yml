@@ -1,0 +1,10 @@
+global:
+  scrape_interval: 5s   # 마감 직전 몇 초의 변화를 보기 위해 기본값(1분)보다 짧게 잡는다.
+
+scrape_configs:
+  - job_name: ddangddang-backend
+    metrics_path: /actuator/prometheus
+    static_configs:
+      # 앱은 호스트에서 bootRun으로 뜨고 Prometheus는 컨테이너 안에 있다.
+      # 포트는 backend application.yaml의 server.port와 같아야 한다.
+      - targets: ["host.docker.internal:8099"]

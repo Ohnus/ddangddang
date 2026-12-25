@@ -2,7 +2,7 @@
 
 백엔드 전용 규칙입니다. 경매 규칙, 비교 조건, 정합성 검증 항목은 루트 `CLAUDE.md`를 따릅니다.
 
-**현재 상태**: 공통 구조(`global/`)와 회원·인증이 구현돼 있습니다. 경매·입찰·SSE(4~6장의 해당 내용)는 아직 없고 설계만 있습니다. 구현하면서 달라진 내용은 이 파일도 같이 고치세요.
+**현재 상태**: 공통 구조(`global/`)와 회원·인증이 구현돼 있습니다. 경매·입찰은 테이블, 엔티티, 리포지토리만 있고, API와 입찰 처리·SSE(5, 6장)는 아직 설계만 있습니다. 구현하면서 달라진 내용은 이 파일도 같이 고치세요.
 
 ---
 
@@ -71,7 +71,9 @@ com.ddangddang
 - DDL은 `resources/schema/ddangddang-schema.sql`이 전담하고 `ddl-auto: validate`를 씁니다. 테이블 변경은 반드시 스크립트를 고칩니다.
 - MySQL은 `CREATE INDEX IF NOT EXISTS`를 지원하지 않습니다. 인덱스는 `CREATE TABLE IF NOT EXISTS` 안에 함께 선언합니다.
 - **`spring.jpa.open-in-view: false` 필수.** 켜 두면 SSE 연결이 유지되는 동안 DB 커넥션까지 붙잡을 수 있습니다.
-- `bid`에는 `UNIQUE (auction_id, bid_seq)`를 둡니다.
+- `bid`에는 `UNIQUE (auction_id, bid_seq)`를 둡니다. 정합성 규칙은 CHECK 제약으로도 막습니다. 제약 위반은 정상 거절이 아니라 **버그 신호**이므로 잡아서 숨기지 마세요.
+- `auction.image_path`에는 저장 위치만 넣고 전체 URL은 넣지 않습니다. 저장소가 바뀌어도 데이터를 고치지 않기 위해서입니다.
+- JPQL·네이티브 UPDATE에는 JPA Auditing이 적용되지 않습니다. `updated_at`을 직접 갱신합니다.
 
 ### MySQL 동시성 함정
 
@@ -99,8 +101,9 @@ com.ddangddang
 UPDATE auction
 SET current_price = :price,
     highest_bidder_id = :bidderId,
-    bid_count = bid_count + 1
-WHERE id = :auctionId
+    bid_count = bid_count + 1,
+    updated_at = SYSDATE(6)
+WHERE auction_id = :auctionId
   AND status = 'ONGOING'
   AND end_at > SYSDATE(6)
   AND ( (bid_count = 0 AND :price >= start_price)

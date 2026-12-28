@@ -88,7 +88,7 @@ bid:
 
 auction:
   scheduler:
-    enabled: true
+    enabled: ${AUCTION_SCHEDULER_ENABLED:true}   # 디버깅할 때 1초마다 멈추는 것이 불편하면 false. 경매가 자동으로 시작·마감되지 않는다
     delay-ms: 1000   # 이전 실행이 끝난 뒤 다음 실행까지의 간격
 
 app:

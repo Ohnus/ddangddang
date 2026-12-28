@@ -73,7 +73,7 @@ public class AuctionService {
 
     @Transactional(readOnly = true)
     public AuctionDetailResponseDto getDetail(Long auctionId) {
-        return auctionRepository.findWithSellerById(auctionId)
+        return auctionRepository.findDetailById(auctionId)
                 .map(AuctionDetailResponseDto::from)
                 .orElseThrow(() -> new BusinessException(ErrorCode.AUCTION_NOT_FOUND));
     }

@@ -21,8 +21,9 @@ public interface AuctionRepository extends JpaRepository<Auction, Long> {
     // 전체 개수를 세는 쿼리가 나가지 않도록 Page 대신 Slice를 쓴다.
     Slice<Auction> findByStatusIn(Collection<AuctionStatus> statuses, Pageable pageable);
 
-    @EntityGraph(attributePaths = "seller")
-    Optional<Auction> findWithSellerById(Long id);
+    // 판매자와 최고 입찰자까지 한 번에 읽는다.
+    @EntityGraph(attributePaths = {"seller", "highestBidder"})
+    Optional<Auction> findDetailById(Long id);
 
     @Query("SELECT a.id FROM Auction a WHERE a.status = com.ddangddang.domain.auction.entity.AuctionStatus.SCHEDULED AND a.startAt <= :now ORDER BY a.startAt")
     List<Long> findIdsToOpen(@Param("now") LocalDateTime now);

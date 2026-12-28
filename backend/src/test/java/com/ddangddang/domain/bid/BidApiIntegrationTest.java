@@ -82,6 +82,7 @@ class BidApiIntegrationTest {
         double before = rejectedCount("bid_price_too_low");
 
         bid(auctionId, buyer, "10500").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BID_PRICE_TOO_LOW"))
                 .andExpect(jsonPath("$.detail.currentPrice").value(10_000))
                 .andExpect(jsonPath("$.detail.minBidPrice").value(11_000));
 

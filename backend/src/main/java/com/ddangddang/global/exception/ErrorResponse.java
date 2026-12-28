@@ -10,6 +10,9 @@ import java.util.List;
 public class ErrorResponse {
 
     private final int status;
+
+    // ErrorCode 이름. 화면과 부하 테스트가 사유를 구분할 때 메시지 대신 쓴다.
+    private final String code;
     private final String message;
     private final List<FieldError> errors;
 
@@ -19,6 +22,7 @@ public class ErrorResponse {
 
     private ErrorResponse(ErrorCode errorCode, List<FieldError> errors, Object detail) {
         this.status = errorCode.getStatus().value();
+        this.code = errorCode.name();
         this.message = errorCode.getMessage();
         this.errors = errors;
         this.detail = detail;

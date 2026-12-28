@@ -1,6 +1,9 @@
 package com.ddangddang.global.exception;
 
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -12,7 +15,9 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.util.DisconnectedClientHelper;
 
+import java.io.IOException;
 import java.util.List;
 
 /* ==================
@@ -32,6 +37,7 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity
                 .status(e.getErrorcode().getStatus())
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ErrorResponse.of(e));
     }
 
@@ -54,6 +60,7 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity
                 .status(ErrorCode.INVALID_INPUT_VALUE.getStatus())
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(response);
     }
 
@@ -73,6 +80,7 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity
                 .status(ErrorCode.INVALID_TYPE_VALUE.getStatus())
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(response);
     }
 
@@ -120,7 +128,14 @@ public class GlobalExceptionHandler {
 
     // 그 외
     @ExceptionHandler(Exception.class)
-    protected ResponseEntity<ErrorResponse> handleException(Exception e) {
+    protected ResponseEntity<ErrorResponse> handleException(Exception e, HttpServletRequest request) {
+
+        // SSE를 보던 브라우저를 닫은 경우처럼 상대가 먼저 끊은 것은 서버 오류가 아니고, 응답을 받을 곳도 없다.
+        // 한글 Windows에서는 메시지가 한글이라 스프링이 알아보지 못하므로, 비동기 응답(SSE) 중의 IOException도 같게 본다.
+        boolean brokenStream = e instanceof IOException && request.getDispatcherType() == DispatcherType.ASYNC;
+        if (brokenStream || DisconnectedClientHelper.isClientDisconnectedException(e)) {
+            return null;
+        }
 
         log.error("Exception : ", e);
 
@@ -128,12 +143,14 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity
                 .status(ErrorCode.INTERNAL_SERVER_ERROR.getStatus())
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(response);
     }
 
     private ResponseEntity<ErrorResponse> toResponse(ErrorCode errorCode) {
         return ResponseEntity
                 .status(errorCode.getStatus())
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ErrorResponse.of(errorCode));
     }
 }

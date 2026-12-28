@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { existsEmail, signup } from "../api/members";
 
 const INITIAL_FORM = {
@@ -57,7 +57,7 @@ function SignupPage() {
   };
 
   return (
-    <>
+    <section className="form-page">
       <h1>회원가입</h1>
       <form onSubmit={handleSubmit}>
         <label>
@@ -112,11 +112,17 @@ function SignupPage() {
             {error}
           </p>
         )}
-        <button type="submit" disabled={submitting || isEmailTaken}>
+        <button
+          type="submit"
+          className="button button-primary"
+          disabled={submitting || isEmailTaken}>
           가입하기
         </button>
       </form>
-    </>
+      <p className="muted">
+        이미 계정이 있나요? <Link to="/login">로그인</Link>
+      </p>
+    </section>
   );
 }
 

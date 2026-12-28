@@ -24,7 +24,9 @@ function AuctionCreatePage() {
 
   // 화면 안내일 뿐이고, 실제 권한은 서버가 확인한다.
   if (member?.role !== "SELLER") {
-    return <p>판매자로 로그인하면 경매를 등록할 수 있습니다.</p>;
+    return (
+      <p className="empty">판매자로 로그인하면 경매를 등록할 수 있습니다.</p>
+    );
   }
 
   const handleChange = (e) =>
@@ -49,7 +51,7 @@ function AuctionCreatePage() {
   };
 
   return (
-    <>
+    <section className="form-page form-page-wide">
       <h1>경매 등록</h1>
       <form onSubmit={handleSubmit}>
         <label>
@@ -82,59 +84,66 @@ function AuctionCreatePage() {
             onChange={(e) => setImage(e.target.files[0] ?? null)}
           />
         </label>
-        <label>
-          시작가 (원)
-          <input
-            type="number"
-            name="startPrice"
-            value={form.startPrice}
-            onChange={handleChange}
-            min={1}
-            max={1000000000}
-            required
-          />
-        </label>
-        <label>
-          최소 입찰 단위 (원)
-          <input
-            type="number"
-            name="minBidUnit"
-            value={form.minBidUnit}
-            onChange={handleChange}
-            min={1}
-            max={1000000000}
-            required
-          />
-        </label>
-        <label>
-          시작 시각 (비우면 바로 시작)
-          <input
-            type="datetime-local"
-            name="startAt"
-            value={form.startAt}
-            onChange={handleChange}
-          />
-        </label>
-        <label>
-          마감 시각
-          <input
-            type="datetime-local"
-            name="endAt"
-            value={form.endAt}
-            onChange={handleChange}
-            required
-          />
-        </label>
+        <div className="form-columns">
+          <label>
+            시작가 (원)
+            <input
+              type="number"
+              name="startPrice"
+              value={form.startPrice}
+              onChange={handleChange}
+              min={1}
+              max={1000000000}
+              required
+            />
+          </label>
+          <label>
+            최소 입찰 단위 (원)
+            <input
+              type="number"
+              name="minBidUnit"
+              value={form.minBidUnit}
+              onChange={handleChange}
+              min={1}
+              max={1000000000}
+              required
+            />
+          </label>
+        </div>
+        <div className="form-columns">
+          <label>
+            시작 시각 (비우면 바로 시작)
+            <input
+              type="datetime-local"
+              name="startAt"
+              value={form.startAt}
+              onChange={handleChange}
+            />
+          </label>
+          <label>
+            마감 시각
+            <input
+              type="datetime-local"
+              name="endAt"
+              value={form.endAt}
+              onChange={handleChange}
+              required
+            />
+          </label>
+        </div>
         {error && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
-        <button type="submit" disabled={submitting}>
+        <button
+          type="submit"
+          className="button button-primary"
+          disabled={submitting}>
           등록하기
         </button>
       </form>
-    </>
+    </section>
   );
 }
 

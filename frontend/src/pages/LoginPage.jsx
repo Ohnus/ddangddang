@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 
 function LoginPage() {
   const nav = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -17,7 +18,8 @@ function LoginPage() {
 
     try {
       await login(email, password);
-      nav("/");
+      // 입찰하려다 로그인하러 왔으면 보던 경매로 돌아간다.
+      nav(location.state?.from ?? "/", { replace: true });
     } catch (err) {
       setError(err.message);
       setSubmitting(false);
@@ -25,7 +27,7 @@ function LoginPage() {
   };
 
   return (
-    <>
+    <section className="form-page">
       <h1>로그인</h1>
       <form onSubmit={handleSubmit}>
         <label>
@@ -53,11 +55,17 @@ function LoginPage() {
             {error}
           </p>
         )}
-        <button type="submit" disabled={submitting}>
+        <button
+          type="submit"
+          className="button button-primary"
+          disabled={submitting}>
           로그인
         </button>
       </form>
-    </>
+      <p className="muted">
+        계정이 없나요? <Link to="/signup">회원가입</Link>
+      </p>
+    </section>
   );
 }
 

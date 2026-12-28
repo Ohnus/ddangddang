@@ -72,7 +72,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={value}>
-      {loading ? <p>로딩 중...</p> : children}
+      {loading ? <p className="empty">불러오는 중...</p> : children}
     </AuthContext.Provider>
   );
 }

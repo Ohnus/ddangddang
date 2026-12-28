@@ -23,16 +23,21 @@ function Header() {
         {member ? (
           <>
             <span>
-              {member.nickname} ({ROLE_LABEL[member.role]})
+              {member.nickname}{" "}
+              <span className="muted">{ROLE_LABEL[member.role]}</span>
             </span>
-            <button type="button" onClick={handleLogout}>
+            <button type="button" className="button" onClick={handleLogout}>
               로그아웃
             </button>
           </>
         ) : (
           <>
-            <Link to="/login">로그인</Link>
-            <Link to="/signup">회원가입</Link>
+            <Link className="button" to="/login">
+              로그인
+            </Link>
+            <Link className="button" to="/signup">
+              회원가입
+            </Link>
           </>
         )}
       </nav>

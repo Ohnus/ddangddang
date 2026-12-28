@@ -1,17 +1,20 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
-// 백엔드 에러 응답: { status, message, errors: [{ field, rejectedValue, reason }] }
+// 백엔드 에러 응답: { status, code, message, errors: [{ field, rejectedValue, reason }], detail }
+// code는 사유를 구분하는 이름(예: BID_PRICE_TOO_LOW), detail은 사유에 따라 추가로 오는 값이다.
 export class ApiError extends Error {
-  constructor(status, message, errors = []) {
+  constructor(status, message, { code, errors = [], detail } = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.code = code;
     this.errors = errors;
+    this.detail = detail;
   }
 }
 
-// 서버가 준 사진 주소("/images/...")를 브라우저가 열 수 있는 주소로 바꾼다.
-export const toAssetUrl = (path) => `${API_BASE_URL}${path}`;
+// 사진("/images/...")이나 SSE처럼 브라우저가 직접 여는 주소를 만든다.
+export const toApiUrl = (path) => `${API_BASE_URL}${path}`;
 
 // 성공하면 응답의 data만 돌려주고, 실패하면 ApiError를 던진다.
 export async function request(
@@ -26,7 +29,7 @@ export async function request(
 
   let res;
   try {
-    res = await fetch(`${API_BASE_URL}${path}`, {
+    res = await fetch(toApiUrl(path), {
       method,
       headers,
       credentials: "include", // Refresh Token 쿠키
@@ -42,7 +45,7 @@ export async function request(
     throw new ApiError(
       res.status,
       result?.message ?? "요청을 처리하지 못했습니다.",
-      result?.errors
+      result ?? undefined
     );
   }
 

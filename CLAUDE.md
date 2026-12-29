@@ -40,7 +40,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ddangddang/
 ├─ backend/     Spring Boot
 ├─ frontend/    React + JavaScript + Vite
-├─ infra/       docker-compose.yml(로컬용), 모니터링 설정 / 배포용 설정 (예정)
+├─ infra/       docker-compose.yml(로컬용), docker-compose.prod.yml·nginx/(배포용), 모니터링 설정(로컬용)
 ├─ load-test/   k6 스크립트와 측정 결과 (예정)
 └─ .env         로컬 비밀 값. 견본은 .env.example
 ```

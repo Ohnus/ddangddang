@@ -1,0 +1,30 @@
+name: Frontend CI
+
+on: # 언제 실행할지
+  push:
+    branches: [main]
+    paths: # 이 파일들이 바뀌었을 때만
+      - "frontend/**"
+      - "!frontend/**/*.md"
+      - ".github/workflows/frontend-ci.yml"
+
+permissions:
+  contents: read # 레포 읽기 권한만
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7 # 코드 내려받기
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json # 라이브러리를 저장해 다음 실행을 빠르게
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

@@ -1,4 +1,5 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+const GET_TIMEOUT_MS = 5000;
 
 // 백엔드 에러 응답: { status, code, message, errors: [{ field, rejectedValue, reason }], detail }
 // code는 사유를 구분하는 이름(예: BID_PRICE_TOO_LOW), detail은 사유에 따라 추가로 오는 값이다.
@@ -27,19 +28,27 @@ export async function request(
   if (isJson) headers["Content-Type"] = "application/json";
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
+  // 조회만 시간을 제한한다. 입찰 같은 요청은 중간에 끊어도 서버에서는 처리됐을 수 있다.
+  const signal =
+    method === "GET" ? AbortSignal.timeout(GET_TIMEOUT_MS) : undefined;
+
   let res;
+  let result;
   try {
     res = await fetch(toApiUrl(path), {
       method,
       headers,
       credentials: "include", // Refresh Token 쿠키
       body: isJson ? JSON.stringify(body) : body,
+      signal,
+    });
+    result = await res.json().catch((error) => {
+      if (signal?.aborted) throw error;
+      return null; // 본문이 없는 응답
     });
   } catch {
     throw new ApiError(0, "서버에 연결할 수 없습니다.");
   }
-
-  const result = await res.json().catch(() => null);
 
   if (!res.ok) {
     throw new ApiError(

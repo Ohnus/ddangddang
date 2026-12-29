@@ -4,6 +4,7 @@ import { request } from "../api/client";
 import { AuthContext } from "./AuthContext";
 
 const MY_INFO_PATH = "/api/v1/members/me";
+const RESTORE_WAIT_MS = 3000;
 
 // Access Token은 메모리에만 둔다. 새로고침하면 사라지므로 처음 열 때 Refresh Token 쿠키로 다시 받는다.
 export function AuthProvider({ children }) {
@@ -53,7 +54,10 @@ export function AuthProvider({ children }) {
   }, []);
 
   // 첫 접근: Refresh Token 쿠키로 로그인을 복구한다. 쿠키가 없거나 만료됐으면 비로그인 상태로 시작한다.
+  // 서버가 꺼져 있어도 화면은 열리도록 기다리는 시간만 제한한다. 재발급을 취소하면 새 쿠키를 놓쳐 로그인이 풀릴 수 있다.
   useEffect(() => {
+    const timer = setTimeout(() => setLoading(false), RESTORE_WAIT_MS);
+
     authApi
       .reissue()
       .then(({ accessToken }) => {
@@ -63,6 +67,8 @@ export function AuthProvider({ children }) {
       .then(setMember)
       .catch(() => {})
       .finally(() => setLoading(false));
+
+    return () => clearTimeout(timer);
   }, [authFetch]);
 
   const value = useMemo(

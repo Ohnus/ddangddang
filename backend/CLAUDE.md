@@ -50,7 +50,7 @@ com.ddangddang
 - Access는 응답 바디로 주고 `Authorization: Bearer`로 받습니다. Refresh는 HttpOnly 쿠키 + Redis 화이트리스트(`refresh:user:{id}`)입니다. 회원당 하나라서 다른 기기에서 로그인하면 이전 기기는 재발급이 안 됩니다.
 - 재발급하면 Refresh Token도 바뀌고 이전 것은 바로 무효가 됩니다.
 - `JwtFilter`는 **`LogoutFilter` 앞**에 등록합니다. 뒤에 두면 로그아웃 시점에 인증 정보가 비어 있습니다.
-- HTTPS로 배포하면 `JwtService.createCookie`의 `setSecure(true)`를 켭니다.
+- 쿠키의 `Secure`는 `COOKIE_SECURE`로 정합니다. 기본값은 `false`(로컬)이고, HTTPS로 배포하는 `infra/docker-compose.prod.yml`에서만 `true`입니다.
 
 인가 (`SecurityConfig`, 경매 규칙도 미리 등록돼 있음):
 

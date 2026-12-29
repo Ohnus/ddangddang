@@ -13,6 +13,7 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -21,6 +22,8 @@ public class JwtService {
 
     private final JwtUtil jwtUtil;
     private final RefreshTokenRepository refreshTokenRepository;
+    @Value("${app.cookie.secure}")
+    private boolean secureCookie;
 
     public AccessTokenResponseDto reissueTokens(HttpServletResponse response, String refreshToken) {
 
@@ -77,7 +80,7 @@ public class JwtService {
         cookie.setMaxAge(maxAge); // 쿠키 TTL
         cookie.setPath("/"); // 쿠키 적용될 범위
         cookie.setHttpOnly(true); // JS로 해당 쿠키 접근 못하도록 설정
-        // cookie.setSecure(true); // Https일 경우 설정
+        cookie.setSecure(secureCookie); // Https일 경우 설정
 
         return cookie;
     }

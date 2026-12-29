@@ -98,5 +98,7 @@ app:
     refresh-expiration-time: ${JWT_REFRESH_EXPIRATION_TIME:86400000}  # 1일 (ms)
   image:
     directory: ${IMAGE_DIR:uploads}   # 상대 경로면 실행 위치 기준 (bootRun은 backend/uploads)
+  cookie:
+    secure: ${COOKIE_SECURE:false}  # HTTPS로 배포할 때만 true
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

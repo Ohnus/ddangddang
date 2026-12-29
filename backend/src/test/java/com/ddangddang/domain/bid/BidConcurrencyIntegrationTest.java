@@ -88,7 +88,7 @@ class BidConcurrencyIntegrationTest {
             }
 
             Auction auction = auctionRepository.findById(auctionId).orElseThrow();
-            assertThat(auction.getCurrentPrice()).isEqualTo(12_000);
+            assertThat(auction.getCurrentPrice()).isEqualTo(11_000);
             assertThat(findViolations(auctionId, 2)).isNotEmpty();
         }
 

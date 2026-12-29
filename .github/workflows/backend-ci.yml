@@ -1,4 +1,4 @@
-name: Backend CI
+name: Backend CI/CD
 
 on: # 언제 실행할지
   push:
@@ -6,7 +6,17 @@ on: # 언제 실행할지
     paths: # 이 파일들이 바뀌었을 때만
       - "backend/**"
       - "!backend/**/*.md"
+      - "infra/docker-compose.prod.yml"
+      - "infra/nginx/**"
+      - "infra/deploy.sh"
       - ".github/workflows/backend-ci.yml"
+  pull_request: # main에 합치기 전에 테스트만
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "!backend/**/*.md"
+      - ".github/workflows/backend-ci.yml"
+  workflow_dispatch: # GitHub 화면에서 버튼으로 실행
 
 permissions:
   contents: read # 레포 읽기 권한만
@@ -26,3 +36,58 @@ jobs:
           java-version: 21
           cache: gradle # 라이브러리를 저장해 다음 실행을 빠르게
       - run: ./gradlew test
+
+  deploy:
+    needs: test # 테스트를 통과해야 실행
+    if: github.ref == 'refs/heads/main' # PR에서는 배포하지 않음
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency: deploy-backend # 배포가 겹치면 앞의 배포가 끝난 뒤 실행
+    permissions:
+      id-token: write # AWS에 보여 줄 신분증(OIDC 토큰) 발급
+    env:
+      INSTANCE_ID: ${{ secrets.EC2_INSTANCE_ID }}
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-northeast-2
+          mask-aws-account-id: true # 공개 로그에 계정 번호를 가림
+
+      - name: 서버가 켜져 있는지 확인
+        id: server
+        run: |
+          STATE=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
+            --query 'Reservations[0].Instances[0].State.Name' --output text)
+          echo "state=$STATE" >> "$GITHUB_OUTPUT"
+          if [ "$STATE" != "running" ]; then
+            echo "::warning::서버가 꺼져 있어($STATE) 배포를 건너뜁니다. 서버를 켠 뒤 Run workflow를 누르세요."
+          fi
+
+      - name: 서버에 배포
+        if: steps.server.outputs.state == 'running'
+        run: |
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --parameters 'commands=["runuser -l ubuntu -c \"cd ~/ddangddang && git pull --ff-only && bash infra/deploy.sh\""]' \
+            --query Command.CommandId --output text)
+
+          result() {
+            aws ssm get-command-invocation --command-id "$COMMAND_ID" \
+              --instance-id "$INSTANCE_ID" --query "$1" --output text
+          }
+
+          STATUS=Pending
+          while [[ "$STATUS" =~ ^(Pending|InProgress|Delayed)$ ]]; do
+            sleep 5
+            STATUS=$(result Status)
+          done
+
+          result StandardOutputContent
+          result StandardErrorContent
+          echo "결과: $STATUS"
+          [ "$STATUS" = "Success" ]
+
+# runuser -l ubuntu: SSM은 명령을 root로 실행하므로, 코드를 받아 둔 ubuntu 계정으로 바꿉니다.
+# while 부분: 명령을 보내기만 하면 결과를 모르므로, 끝날 때까지 5초마다 물어봅니다.

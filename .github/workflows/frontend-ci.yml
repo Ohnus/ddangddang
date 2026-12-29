@@ -7,6 +7,12 @@ on: # 언제 실행할지
       - "frontend/**"
       - "!frontend/**/*.md"
       - ".github/workflows/frontend-ci.yml"
+  pull_request: # main에 합치기 전에 검사
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "!frontend/**/*.md"
+      - ".github/workflows/frontend-ci.yml"
 
 permissions:
   contents: read # 레포 읽기 권한만

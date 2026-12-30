@@ -34,13 +34,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 3. 저장소 구조와 커맨드
 
-현재 로컬 인프라, 회원·인증, 경매 등록·조회, 입찰(비관적 락), 시작·마감 처리, 실시간 현재가(SSE)와 입찰 화면까지 구현돼 있습니다. (예정) 표시는 아직 없는 것입니다. 만들면 표시를 지우세요.
+현재 로컬 인프라, 회원·인증, 경매 등록·조회, 입찰(비관적 락), 시작·마감 처리, 실시간 현재가(SSE)와 입찰 화면까지 구현돼 있고, 자동 배포와 모니터링까지 갖춰 실제 서버에서 운영 중입니다. (예정) 표시는 아직 없는 것입니다. 만들면 표시를 지우세요.
 
 ```
 ddangddang/
 ├─ backend/     Spring Boot
 ├─ frontend/    React + JavaScript + Vite
-├─ infra/       docker-compose.yml(로컬용), docker-compose.prod.yml·nginx/(배포용), 모니터링 설정(로컬용)
+├─ infra/       docker-compose.yml(로컬용), docker-compose.prod.yml·nginx/·deploy.sh(배포용), monitoring/(로컬·배포)
+├─ .github/     GitHub Actions (백엔드 테스트·배포, 프론트 검사)
 ├─ load-test/   k6 스크립트와 측정 결과 (예정)
 └─ .env         로컬 비밀 값. 견본은 .env.example
 ```
@@ -67,7 +68,7 @@ cd frontend && npm run dev                                                # 포�
 | Backend | Java 21, Spring Boot 3.5, Spring Security(JWT), Spring Data JPA, Gradle |
 | Frontend | React, JavaScript, Vite |
 | Data | **MySQL 8.4** (`mysql:8.4`), **Redis 7.2** (`redis:7.2`) |
-| Infra | Docker Compose, AWS EC2, GitHub Actions |
+| Infra | Docker Compose, AWS EC2, nginx, Vercel(화면), GitHub Actions |
 | 관측·테스트 | Actuator + Micrometer, Prometheus, Grafana, k6, JUnit5, Testcontainers |
 
 로컬, 테스트(Testcontainers), 배포 서버 모두 **같은 이미지 태그**를 씁니다.
@@ -148,7 +149,11 @@ SCHEDULED(시작 전) → ONGOING(진행 중) → SOLD(낙찰) | UNSOLD(유찰)
 
 ## 7. 배포와 부하 테스트
 
-- **배포**: Docker Compose로 EC2에 배포하고 GitHub Actions로 자동화합니다.
+- **배포**: `main`에 push하면 자동으로 배포됩니다.
+  - 백엔드: GitHub Actions가 테스트한 뒤 AWS SSM으로 EC2에서 `infra/deploy.sh`를 실행합니다. 서버가 꺼져 있으면 건너뛰므로, 켠 뒤 Actions의 **Run workflow**를 누릅니다.
+  - 화면: Vercel이 따로 배포합니다.
+  - 서버의 `.env`는 저장소에 없습니다. 필수 값을 추가하면 **push하기 전에 서버의 `.env`에도** 넣습니다. 없으면 배포가 실패합니다.
+- **모니터링**: Grafana는 외부에 공개하지 않고 SSH 터널로만 봅니다. 대시보드는 화면에서 저장되지 않으므로 `infra/monitoring/`의 JSON 파일을 고칩니다.
 - **시나리오**: 경매 하나에 마감 직전 다수 구매자가 동시에 입찰하고, 다수가 SSE를 구독 중인 상태
 - **부하 발생기(k6)는 측정 대상 서버와 다른 장비에서** 실행합니다.
 - **실패는 나눠서 집계**합니다. 가격 미달·마감 후 입찰 같은 **정상 거절(4xx)** 과 **시스템 오류(5xx, 타임아웃)** 를 합치지 마세요. 낙관적 락의 재시도 소진은 별도 항목으로 셉니다.
@@ -179,7 +184,7 @@ SCHEDULED(시작 전) → ONGOING(진행 중) → SOLD(낙찰) | UNSOLD(유찰)
 - [x] 현재가 실시간 반영 (SSE)와 입찰 화면
 
 **배포하고 측정하기**
-- [ ] EC2 배포, CI/CD (GitHub Actions), 모니터링 대시보드 (Grafana)
+- [x] EC2 배포, CI/CD (GitHub Actions), 모니터링 대시보드 (Grafana)
 - [ ] 1차 부하 테스트: 비관적 락의 기준 수치와 병목 확인
 
 **개선하기**

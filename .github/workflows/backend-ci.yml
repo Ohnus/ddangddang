@@ -9,6 +9,7 @@ on: # 언제 실행할지
       - "infra/docker-compose.prod.yml"
       - "infra/nginx/**"
       - "infra/deploy.sh"
+      - "infra/monitoring/**"
       - ".github/workflows/backend-ci.yml"
   pull_request: # main에 합치기 전에 테스트만
     branches: [main]

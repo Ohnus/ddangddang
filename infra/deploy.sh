@@ -16,8 +16,14 @@ prod build --quiet
 echo "2/4 바뀐 컨테이너만 다시 실행"
 prod up -d --wait --quiet-pull
 
-echo "3/4 nginx 설정 다시 읽기"
+echo "3/4 nginx, Prometheus, Grafana 설정 다시 읽기"
 prod exec -T nginx nginx -s reload
+prod exec -T prometheus promtool check config /etc/prometheus/prometheus.prod.yml
+prod exec -T prometheus kill -HUP 1
+prod restart grafana
+# promtool check config: 설정에 오타가 있으면 배포를 실패로 표시함.
+# kill -HUP 1: Prometheus를 끄는 것이 아니라 설정을 다시 읽으라는 신호.
+# restart grafana: 시험해 보니 켜 둔 채로는 바뀐 대시보드를 읽지 않음.
 
 echo "4/4 쓰지 않는 이전 이미지 삭제"
 docker image prune -f

@@ -1,0 +1,7 @@
+apiVersion: 1
+
+providers:
+  - name: ddangddang
+    type: file
+    options:
+      path: /etc/grafana/provisioning/dashboards # 이 폴더의 JSON 파일을 대시보드로 등록한다.

@@ -8,6 +8,8 @@ import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -150,9 +152,16 @@ public class AuctionStreamService {
         });
     }
 
+    // 종료가 시작되면 연결부터 닫는다. 스프링은 진행 중인 요청이 끝나길 기다린 뒤에 @PreDestroy를 부르는데,
+    // 이 연결은 스스로 끝나지 않으므로 거기서 닫으면 기다리는 시간을 다 쓴다.
+    @EventListener(ContextClosedEvent.class)
+    void closeStreams() {
+        subscribers.values().forEach(emitters -> emitters.forEach(SseEmitter::complete));
+    }
+
+    // 종료를 기다리는 동안 성공한 입찰도 전송을 맡기므로, 전송 스레드는 요청이 모두 끝난 뒤에 멈춘다.
     @PreDestroy
     void shutdown() {
         sender.shutdownNow();
-        subscribers.values().forEach(emitters -> emitters.forEach(SseEmitter::complete));
     }
 }

@@ -11,6 +11,7 @@ const FROM = Number(__ENV.FROM); // 유지하기: 측정 시작 시각 / 한 번
 const TO = Number(__ENV.TO); // 유지하기: 측정 끝 시각
 const START_PRICE = 1000;
 const UNIT = 100;
+const SUCCESS_RATIO = 0.1; // 유지하기에서 맞출 성공 비율. 거절은 저장하지 않아 빨리 끝나므로, 비율이 다르면 TPS를 비교할 수 없다.
 
 // 모든 가상 유저가 토큰을 함께 쓴다. 한 명씩 복사하면 인원이 많을 때 k6의 메모리가 모자란다.
 const tokens = new SharedArray("tokens", () => JSON.parse(open("./tokens.json")).buyers);
@@ -71,13 +72,22 @@ function bid(price) {
     time[kind].add(now - started);
   }
   if (MODE === "burst") finishedAt.add(now - FROM);
+  return kind;
 }
 
+// 가상 유저마다 따로 갖는 값
+const offset = Math.random(); // 높은 금액을 내는 때가 한꺼번에 겹치지 않게 한다.
+let tries = 0;
+let wins = 0;
+
 // 유지하기: 응답을 받으면 바로 다시 입찰한다.
-// 절반은 계속 오르는 금액으로 최고가를 노리고, 절반은 이미 지나간 금액이라 거절된다.
+// 내 성공 비율이 목표보다 낮으면 계속 오르는 금액으로 최고가를 노리고, 아니면 거절될 시작가를 낸다.
+// 높은 금액도 인터넷을 거치며 순서가 바뀌면 거절되므로, 보낸 비율이 아니라 실제 성공 비율을 보고 정한다.
 export function hold() {
-  const n = exec.scenario.iterationInTest;
-  bid(n % 2 === 0 ? START_PRICE + UNIT * (n / 2 + 1) : START_PRICE);
+  const aim = wins + offset < SUCCESS_RATIO * (tries + 1);
+  const kind = bid(aim ? START_PRICE + UNIT * (exec.scenario.iterationInTest + 1) : START_PRICE);
+  tries++;
+  if (kind === "accepted") wins++;
 }
 
 // 한 번에 쏘기: 상세 화면을 보며 기다리다가(연결을 미리 열어 둠) 같은 시각에 한 번씩 입찰한다.

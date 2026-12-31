@@ -14,6 +14,7 @@ const HOLD_SECONDS = Number(process.env.HOLD_SECONDS ?? 60);
 const WARMUP = process.env.WARMUP !== "0";
 const VIEWERS = Number(process.env.VIEWERS ?? 100); // 실시간 화면(SSE) 수
 const LIMIT = { p95: 500, p99: 1000 }; // 유지하기의 합격 기준 (ms)
+const SUCCESS_PERCENT = { min: 8, max: 12 }; // 유지하기의 성공 비율(목표 10%)이 이 범위를 벗어나면 알려 준다.
 
 const DIR = import.meta.dirname;
 const TOKENS = join(DIR, "tokens.json");
@@ -206,11 +207,15 @@ function save(vus, rtt, r, problems) {
 
 function print(vus, r, problems) {
   const ms = (value) => `${Math.round(value)}ms`;
+  const percent = (r.accepted / r.count) * 100 || 0;
   console.log(`\n[${vus}명] ${problems.length ? "불합격: " + problems.join(", ") : "합격"}`);
   console.log(`  TPS ${r.tps.toFixed(1)} (성공 ${r.acceptedTps.toFixed(1)})   p50 ${ms(r.p50)}  p95 ${ms(r.p95)}  p99 ${ms(r.p99)}  최대 ${ms(r.max)}`);
-  console.log(`  ${r.count}건: 성공 ${r.accepted}, 거절 ${r.rejected}, 시스템 오류 ${r.errors}   ${mode === "burst" ? `모두 끝나는 데 ${r.elapsed.toFixed(1)}초` : ""}`);
+  console.log(`  ${r.count}건: 성공 ${r.accepted}(${percent.toFixed(1)}%), 거절 ${r.rejected}, 시스템 오류 ${r.errors}   ${mode === "burst" ? `모두 끝나는 데 ${r.elapsed.toFixed(1)}초` : ""}`);
   console.log(`  성공 응답 ${r.allAccepted}건 = 저장된 입찰 ${r.saved}건 ${r.allAccepted === r.saved ? "일치" : "불일치"}   실시간 화면 ${r.synced}/${VIEWERS}개가 최종 상태를 받음 (평균 ${r.events}번 갱신)`);
   if (r.endedEarly > 0) console.log(`  주의: 측정 구간에 마감 거절이 ${r.endedEarly}건 있습니다. PC와 서버의 시계가 다른지 확인하세요.`);
+  if (mode === "hold" && (percent < SUCCESS_PERCENT.min || percent > SUCCESS_PERCENT.max)) {
+    console.log("  주의: 성공 비율이 목표(10%)에서 벗어났습니다. 다른 결과와 TPS를 바로 비교할 수 없습니다.");
+  }
   if (r.late > 0) console.log(`  주의: ${r.late}명이 발사 시각까지 준비하지 못했습니다. PC나 네트워크가 부족할 수 있습니다.`);
 }
 

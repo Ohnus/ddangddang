@@ -42,7 +42,7 @@ ddangddang/
 ├─ frontend/    React + JavaScript + Vite
 ├─ infra/       docker-compose.yml(로컬용), docker-compose.prod.yml·nginx/·deploy.sh(배포용), monitoring/(로컬·배포)
 ├─ .github/     GitHub Actions (백엔드 테스트·배포, 프론트 검사)
-├─ load-test/   k6 스크립트와 측정 결과 (예정)
+├─ load-test/   k6 스크립트와 측정 결과. 사용법은 load-test/README.md
 └─ .env         로컬 비밀 값. 견본은 .env.example
 ```
 

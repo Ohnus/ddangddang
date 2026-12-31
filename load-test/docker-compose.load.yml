@@ -1,0 +1,7 @@
+# 측정할 때만 배포용 Compose에 덧붙이는 설정. 백엔드가 실제 DB 대신 측정용 DB를 보게 한다.
+services:
+  backend:
+    environment:
+      DB_NAME: ddangddang_load
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?}-load-test # 서명 키를 다르게 해서 시험용 토큰을 실제 서비스에서 쓸 수 없게 한다.
+      JWT_ACCESS_EXPIRATION_TIME: 10800000 # 3시간. 측정하는 도중에 토큰이 만료되지 않게 한다.

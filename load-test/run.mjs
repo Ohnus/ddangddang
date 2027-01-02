@@ -120,6 +120,16 @@ function openViewers(id) {
 
 // ---- 실행 ----
 
+// 시스템 오류를 이유별로 센다. 상태 코드 0은 응답을 받지 못했다는 뜻이다.
+function printErrors(log) {
+  const reasons = {};
+  for (const [, reason] of log.matchAll(/입찰 오류: (.*?)" source=console/g)) {
+    const key = reason.replace(/\d+\.\d+\.\d+\.\d+:\d+/g, "(주소)"); // 요청마다 포트가 달라 그대로 두면 모이지 않는다.
+    reasons[key] = (reasons[key] ?? 0) + 1;
+  }
+  Object.entries(reasons).forEach(([reason, count]) => console.log(`  시스템 오류의 이유: ${reason} → ${count}건`));
+}
+
 function runK6(env) {
   const out = join(mkdtempSync(join(tmpdir(), "k6-")), "summary.json");
   const args = Object.entries({ ...env, BASE, OUT: out }).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
@@ -130,6 +140,7 @@ function runK6(env) {
     k6.on("error", reject);
     k6.on("close", () => {
       if (!existsSync(out)) return reject(new Error(`k6가 결과를 남기지 못했습니다.\n${errors.slice(-2000)}`));
+      printErrors(errors);
       const metrics = JSON.parse(readFileSync(out, "utf8"));
       resolve((name, stat) => metrics[name]?.values[stat] ?? 0);
     });

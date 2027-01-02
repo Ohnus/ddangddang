@@ -66,6 +66,8 @@ function bid(price) {
   if (res.status === 201) kind = "accepted";
   if (res.status === 409) kind = res.json("code") === "BID_PRICE_TOO_LOW" ? "rejected" : "ended";
 
+  if (kind === "error") console.error(`입찰 오류: ${res.status} ${res.error}`); // run.mjs가 이유별로 모아서 보여 준다.
+
   total[kind].add(1);
   if (MODE === "burst" || (now >= FROM && now < TO)) {
     time.all.add(now - started);

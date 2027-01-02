@@ -82,7 +82,7 @@ let wins = 0;
 
 // 유지하기: 응답을 받으면 바로 다시 입찰한다.
 // 내 성공 비율이 목표보다 낮으면 계속 오르는 금액으로 최고가를 노리고, 아니면 거절될 시작가를 낸다.
-// 높은 금액도 인터넷을 거치며 순서가 바뀌면 거절되므로, 보낸 비율이 아니라 실제 성공 비율을 보고 정한다.
+// 높은 금액도 나중에 보낸 더 높은 금액이 먼저 처리되면 거절되므로, 보낸 비율이 아니라 실제 성공 비율을 보고 정한다.
 export function hold() {
   const aim = wins + offset < SUCCESS_RATIO * (tries + 1);
   const kind = bid(aim ? START_PRICE + UNIT * (exec.scenario.iterationInTest + 1) : START_PRICE);

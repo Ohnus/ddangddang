@@ -546,6 +546,11 @@
           "refId": "C",
           "expr": "hikaricp_connections_max",
           "legendFormat": "최대"
+        },
+        {
+          "refId": "D",
+          "expr": "bid_queue_waiting",
+          "legendFormat": "입찰 줄"
         }
       ],
       "fieldConfig": {

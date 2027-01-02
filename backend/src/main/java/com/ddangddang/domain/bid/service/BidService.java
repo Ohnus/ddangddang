@@ -16,13 +16,14 @@ public class BidService {
     // Prometheus에서는 bid_requests_total{result="accepted"} 형태로 보인다.
     static final String METRIC_NAME = "bid.requests";
 
+    private final BidQueue bidQueue;
     private final BidProcessor bidProcessor;
     private final MeterRegistry meterRegistry;
 
     // 트랜잭션을 여기서 열지 않는다. 처리 방식마다 트랜잭션 범위와 재시도 방법이 다르다.
     public BidCreateResponseDto place(Long auctionId, Long bidderId, long price) {
         try {
-            BidCreateResponseDto response = bidProcessor.place(auctionId, bidderId, price);
+            BidCreateResponseDto response = bidQueue.run(() -> bidProcessor.place(auctionId, bidderId, price));
             count("accepted");
             return response;
         } catch (BusinessException e) {

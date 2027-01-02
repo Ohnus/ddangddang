@@ -4,12 +4,16 @@ import com.ddangddang.domain.auction.entity.Auction;
 import com.ddangddang.domain.auction.entity.AuctionStatus;
 import com.ddangddang.domain.auction.repository.AuctionRepository;
 import com.ddangddang.domain.bid.processor.BidProcessor;
+import com.ddangddang.domain.bid.service.BidService;
 import com.ddangddang.domain.member.entity.Member;
 import com.ddangddang.domain.member.entity.MemberRoleType;
 import com.ddangddang.domain.member.repository.MemberRepository;
 import com.ddangddang.global.exception.BusinessException;
 import com.ddangddang.global.exception.ErrorCode;
 import com.ddangddang.support.IntegrationTest;
+import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.HikariPoolMXBean;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -47,6 +51,15 @@ class BidConcurrencyIntegrationTest {
 
     @Autowired
     private BidProcessor bidProcessor;
+
+    @Autowired
+    private BidService bidService;
+
+    @Autowired
+    private HikariDataSource dataSource;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     @Autowired
     private AuctionRepository auctionRepository;
@@ -273,6 +286,47 @@ class BidConcurrencyIntegrationTest {
         }
     }
 
+    @Nested
+    @DisplayName("한 경매에 입찰이 몰려 줄이 길어져도")
+    class WhenCrowded {
+
+        private static final int BIDDERS = 50;
+
+        @Test
+        @DisplayName("커넥션을 남겨 두어 다른 요청은 기다리지 않고, 줄을 선 입찰은 모두 처리한다.")
+        void leavesConnectionsForOthers() throws Exception {
+            Long auctionId = saveAuction(Duration.ofHours(1));
+            List<Long> bidders = saveBidders(BIDDERS);
+            HikariPoolMXBean pool = dataSource.getHikariPoolMXBean();
+            int seats = dataSource.getMaximumPoolSize() - 2;
+
+            try (ExecutorService executor = Executors.newFixedThreadPool(BIDDERS)) {
+                List<Future<Object>> bids = new TransactionTemplate(transactionManager).execute(status -> {
+                    auctionRepository.findByIdForUpdate(auctionId); // 아무 입찰도 끝나지 못하게 경매를 잠가 둔다.
+                    List<Future<Object>> waiting = bidders.stream()
+                            .map(bidder -> executor.submit(() -> attempt(bidService::place, auctionId, bidder, START_PRICE)))
+                            .toList();
+                    waitUntil(() -> waitingBids() == BIDDERS - seats && pool.getActiveConnections() == seats + 1);
+
+                    assertThat(pool.getThreadsAwaitingConnection()).isZero();
+                    return waiting;
+                });
+
+                List<Object> outcomes = new ArrayList<>();
+                for (Future<Object> bid : bids) {
+                    outcomes.add(bid.get(10, TimeUnit.SECONDS));
+                }
+                assertThat(Collections.frequency(outcomes, true)).isEqualTo(1);
+                assertThat(Collections.frequency(outcomes, ErrorCode.BID_PRICE_TOO_LOW)).isEqualTo(BIDDERS - 1);
+            }
+            assertThat(findViolations(auctionId, 1)).isEmpty();
+        }
+
+        private double waitingBids() {
+            return meterRegistry.get("bid.queue.waiting").gauge().value();
+        }
+    }
+
     private Long highestBidderId(Long auctionId) {
         return jdbcTemplate.queryForObject(
                 "SELECT highest_bidder_id FROM auction WHERE auction_id = ?", Long.class, auctionId);
@@ -315,9 +369,17 @@ class BidConcurrencyIntegrationTest {
         }
     }
 
+    private interface Place {
+        Object place(Long auctionId, Long bidderId, long price);
+    }
+
     private Object attempt(BidProcessor processor, Long auctionId, Long bidderId, long price) {
+        return attempt(processor::place, auctionId, bidderId, price);
+    }
+
+    private Object attempt(Place bid, Long auctionId, Long bidderId, long price) {
         try {
-            processor.place(auctionId, bidderId, price);
+            bid.place(auctionId, bidderId, price);
             return true;
         } catch (BusinessException e) {
             return e.getErrorcode();
@@ -387,6 +449,14 @@ class BidConcurrencyIntegrationTest {
             }
         } catch (InterruptedException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    private static void waitUntil(BooleanSupplier condition) {
+        LocalDateTime limit = LocalDateTime.now().plusSeconds(2);
+        while (!condition.getAsBoolean()) {
+            assertThat(LocalDateTime.now()).as("기다리던 상태가 되지 않음").isBefore(limit);
+            sleepUntil(LocalDateTime.now().plusNanos(10_000_000));
         }
     }
 
